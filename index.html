@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>华榔进销存演示</title>
-<meta name="claude:search" content="槟榔初加工厂进销存系统的手机端可点击演示，覆盖进、存、出全流程：青果收购（现场三步：收购经办到场拍车货并登记、磅单打出后一页录称重、卖货人手写签过磅确认后离场；离场后由定价员单独录单价，付到本人账户即确认金额）、卸货去向（直接进烤房或先入青果库，可拆两处）、交接单与在途、烤房签收并封炉、青果库领料过磅、选果一页提交移交仓库、仓库签收和实时库存、青果库清空结转损溢、销售出库两步（开单自动配货、司机签字）、到货验收扣重和结算数量，以及出纳截单和付款清单、收工检查、按出库单追溯、老板日报和每日抽查。左侧是手机界面，右侧是演示路线和每页说明，数据均为虚构。">
+<meta name="claude:search" content="槟榔初加工厂进销存系统的手机端可点击演示，覆盖进、存、出全流程：青果收购（现场三步：收购经办到场拍车货并登记、磅单打出后一页录称重、卖货人手写签过磅确认后离场；离场后由定价员单独录单价，付到本人账户即确认金额）、卸货去向（直接进烤房或先入青果库，可拆两处）、交接单与在途、烤房签收并封炉、青果库领料过磅、选果一页提交移交仓库、仓库签收和实时库存、青果库清空结转损溢、销售出库两步（开单自动配货、司机签字）、到货验收扣重和结算数量，以及出纳截单和付款清单、收工检查、按出库单追溯、老板看板（日报、月报、年报）和每日抽查。左侧是手机界面，右侧是演示路线和每页说明，数据均为虚构。">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1511);--ink:light-dark(#15221a,#e6efe8);--mute:light-dark(#5b6b60,#9fb0a4);--line:light-dark(#dfe6e0,#2a382e);--card:light-dark(#ffffff,#162019);--sand:light-dark(#f4eee2,#18170f);--g:#1f5a36;--g2:light-dark(#e4f0e7,#1c2d22);--acc:#e2620f;--warn:light-dark(#b42318,#ff8f80);--ok:light-dark(#1d7a3e,#72d69c);--hl:light-dark(#fff4e5,#2b2010)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -116,6 +116,7 @@ input[disabled]{opacity:.6}
 .tbl th,.tbl td{text-align:left;padding:7px 4px;border-bottom:1px solid var(--line)}
 .tbl th{color:var(--mute);font-weight:500;font-size:13px}
 .tbl td.n,.tbl th.n{text-align:right}
+.tbl td.n{white-space:nowrap}
 .eq{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;font-size:15px}
 .eq b{text-align:right}
 .eq .t{border-top:1px solid var(--line);padding-top:4px;font-weight:700}
@@ -133,6 +134,17 @@ aside ol button[aria-current=true]{background:var(--bg);box-shadow:inset 3px 0 0
 .exp .solves{border-top:1px solid var(--line);padding-top:8px;margin-top:10px}
 footer.band{padding-block:20px;font-size:14px;color:var(--mute)}
 @media(prefers-reduced-motion:no-preference){.scr>*{animation:f .18s ease-out}@keyframes f{from{opacity:0;transform:translateY(4px)}}}
+.repnav{display:grid;grid-template-columns:46px minmax(0,1fr) 46px;gap:6px;margin:8px 0 12px}
+.repnav .btn{padding:0}
+.ch{display:block;width:100%;height:auto;margin-top:4px;touch-action:manipulation}
+.ch text{font-size:10px;fill:var(--mute)}
+.ch .ax{stroke:var(--line);stroke-width:1}
+.ch .m{fill:light-dark(var(--g),#8fd6a8)}
+.ch .ln{fill:none;stroke:light-dark(var(--g),#8fd6a8);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.ch .dot{fill:light-dark(var(--g),#8fd6a8);stroke:var(--card);stroke-width:2}
+.ch .hit{fill:transparent;cursor:pointer}
+.ch .hit:hover,.ch .hit.on{fill:light-dark(rgba(31,90,54,.12),rgba(143,214,168,.16))}
+.lk{all:unset;cursor:pointer;text-decoration:underline;text-underline-offset:3px;padding:6px 0}
 </style>
 </head>
 <body>
@@ -201,7 +213,7 @@ const OA=[og('4号','12-08',3900,[srcG('王海',3,880),srcG('符明',2,1810),src
 const OB=[og('2号','12-10',4010,[srcG('王海',4,1180),srcG('吉文',2,380),srcG('陈建',1,2450,SQ)]),og('5号','12-10',3890,[srcG('王海',2,590),srcG('符明',2,1820),srcG('林春',1,280),srcG('陈建',1,1200,SQ)])];
 const OC=[og('2号','12-08',3550,[srcG('王秀英',3,1010),srcG('符明',1,1010),srcG('陈建',1,1530,SQ)])];
 
-const S={ent:'S1',view:'home',zoom:false,draft:null,onsite:[],traceId:null,closed:{},outNo:{S1:5031,S2:813},pending:null,last:null,ship:null,lastShip:null,signAlt:false,skips:[],batches:[],moved:{},gloss:{S1:0,S2:0},lastDest:{S1:'2号',S2:'store'},cleared:{},audit:{},msg:'',seq:{},
+const S={ent:'S1',view:'home',zoom:false,draft:null,onsite:[],traceId:null,closed:{},outNo:{S1:5031,S2:813},pending:null,last:null,ship:null,lastShip:null,signAlt:false,skips:[],batches:[],moved:{},gloss:{S1:0,S2:0},lastDest:{S1:'2号',S2:'store'},cleared:{},audit:{},rep:{m:'day',d:null,k:null,basis:'year'},msg:'',seq:{},
  tickets:[
   T('S1',1,13121,1,245,100,'preset',0,8.6,'18:05','2号'),
   T('S1',2,13122,2,1680,1210,'real',2,8.5,'18:40','2号'),
@@ -287,14 +299,14 @@ const NOTES={
  oopen:['第 1 步 · 开出库单','一页填完：客户、各等级袋数（系统按先进先出自动配好批次，可改）、销售磅单号、空车和重车重量、磅单照片、司机车牌。销售指令可有可无。','库存按装车实重扣减，并和"袋数 × 标准袋重"核对。'],
  osign:['第 2 步 · 司机签字','司机在手机上手写签收，证明货已交给承运人。','这一步证据链在出厂时就闭合了。'],
  odoc:['出库单','凭证纸尺寸的销售出库单，带司机签名，库存已扣减，状态变为"在途"。','打印后作为产成品出库和销售成本的原始凭证。'],
- boss:['老板日报','当天收购、单价分布、库存与在途、销售数量，再加"今日抽查"：系统随机抽几张结算单，对照照片点一下。','称重和定价已经分开；再用随机抽查和单价分布来监督。']
+ boss:['老板看板','上面切换日报、月报、年报，也可以往前翻。日报看当天要处理的事和今日抽查；月报看每天的收购量、均价和上月比；年报看每月走势，可以按自然年，也可以按收购季。历史数据是虚构的，今天的数和演示里的操作联动。','不用等会计汇总，随时看到一个月、一季的量和价；数字由每天的单据加出来，现场不用多录。']
 };
 const ROUTE=[['进：收购现场（3 步，卖货人在场）',[['① 到场：选人、拍车货、登记','pick'],['② 称重：一页录完，不录单价','settle'],['③ 卖货人签过磅确认，然后离场','sign']]],
  ['离场后：定价、付款、收工',[['定价：定价员录单价','price'],['过磅确认单 / 收购结算单','doc'],['出纳：截单与付款','pay'],['收工检查','close']]],
  ['转：生产与交接',[['烤房签收并封炉、领料、选果','prod']]],
  ['存：仓库',[['仓库签收与库存','wh'],['追溯','trace']]],
  ['出：销售出库（2 步）',[['① 开出库单','oopen'],['② 司机签字','osign'],['出库单','odoc'],['到货验收与开票','out']]],
- ['看：老板',[['老板日报与抽查','boss']]]];
+ ['看：老板',[['老板看板：日报、月报、年报','boss']]]];
 const TABS=[['buy','收购','home'],['price','定价','price'],['prod','生产','prod'],['wh','仓库','wh'],['out','出库','out'],['pay','出纳','pay'],['boss','老板','boss']];
 const ROLE={home:'buy',close:'buy',pick:'buy',settle:'buy',price:'price',sign:'buy',doc:'buy',pay:'pay',prod:'prod',wh:'wh',trace:'wh',out:'out',oopen:'out',osign:'out',odoc:'out',boss:'boss'};
 const FLOW=['pick','settle','sign'];
@@ -572,13 +584,13 @@ function commitShip(sig){const sh=ensureShip(),o=sh.order&&S.orders[S.ent].find(
 
 // ---------- 老板 ----------
 function auditOf(){const e=S.ent;if(!S.audit[e]){const pool=mine().filter(payable),ids=[];while(ids.length<3&&pool.length)ids.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0].id);S.audit[e]={ids,res:{}}}return S.audit[e]}
-V.boss=()=>{const ts=mine(),cs=ts.map(t=>({t,c:calc(t)})),j=cs.reduce((a,x)=>a+x.c.jin,0),m=cs.reduce((a,x)=>a+x.c.amt,0),pcs=cs.filter(x=>isPriced(x.t)),pj=pcs.reduce((a,x)=>a+x.c.jin,0),avg=pj?m/pj:0,ps=pcs.map(x=>x.t.price),mn=ps.length?Math.min(...ps):0,mx=ps.length?Math.max(...ps):0;
+V.bossToday=()=>{const ts=mine(),cs=ts.map(t=>({t,c:calc(t)})),j=cs.reduce((a,x)=>a+x.c.jin,0),m=cs.reduce((a,x)=>a+x.c.amt,0),pcs=cs.filter(x=>isPriced(x.t)),pj=pcs.reduce((a,x)=>a+x.c.jin,0),avg=pj?m/pj:0,ps=pcs.map(x=>x.t.price),mn=ps.length?Math.min(...ps):0,mx=ps.length?Math.max(...ps):0;
  const dev=pcs.filter(x=>avg>0&&Math.abs(x.t.price-avg)/avg>0.06),pre=ts.filter(t=>t.mode==='preset').length,ls=lotSum(),sg=ts.filter(payable);
  const ids=[...new Set(sg.map(t=>t.seller))],unpaid=ids.filter(id=>sg.some(t=>t.seller===id&&!isPaid(t))).length,bad=ids.filter(id=>sel(id).cardName!==sel(id).name).length;
  const sh=S.ships.filter(s=>s.ent===S.ent),acc=sh.filter(s=>s.st==='accepted'),unacc=sh.filter(s=>s.st==='transit').length,sold=acc.reduce((a,s)=>a+s.net-(s.deduct||0),0);
  const tr=S.transfers.filter(x=>x.ent===S.ent&&x.st==='transit').length,au=auditOf();
  const w=v=>Math.max(8,(v-mn*0.9)/(mx*1.02-mn*0.9)*100);
- return `<h2>${ENTS[S.ent].short} · 今日</h2><div class="kpi"><div><b>${ts.length}</b><span>收购车次</span></div><div><b>${f1(j)}</b><span>青果斤数</span></div><div><b>${Math.round(m).toLocaleString('zh-CN')}</b><span>金额（元）</span></div></div>
+ return `<div class="kpi"><div><b>${ts.length}</b><span>收购车次</span></div><div><b>${f1(j)}</b><span>青果斤数</span></div><div><b>${Math.round(m).toLocaleString('zh-CN')}</b><span>金额（元）</span></div></div>
  <div class="kpi"><div><b>${f1(ls.j)}</b><span>干果库存（斤）</span></div><div><b>${f1(storeSum())}</b><span>青果库（斤）</span></div><div><b>${tr+unacc}</b><span>在途单据</span></div></div>
  <div class="kpi"><div><b>${f1(sold)}</b><span>销售数量（验收后，斤）</span></div><div><b>${f1(S.day[S.ent].out)}</b><span>今日出库（装车，斤）</span></div><div><b>${unacc}</b><span>出库未验收</span></div></div>
  <div class="card"><div class="row"><b>今日抽查</b><button class="btn ghost sm" data-act="auditNew">换一批</button></div><p class="mute" style="margin:4px 0 0">系统随机抽 ${au.ids.length} 张结算单，对照磅单照片和车货照片，点"已核对"或"有疑问"。称重的人和定价的人都不知道哪张会被抽到。</p>
@@ -589,6 +601,95 @@ V.boss=()=>{const ts=mine(),cs=ts.map(t=>({t,c:calc(t)})),j=cs.reduce((a,x)=>a+x
  <div class="card"><b>单价分布（元/斤）</b><div class="bars"><div><span>最低</span><em style="width:${w(mn)}%"></em>${f2(mn)}</div><div><span>均价</span><em style="width:${w(avg)}%;background:var(--acc)"></em>${f2(avg)}</div><div><span>最高</span><em style="width:${w(mx)}%"></em>${f2(mx)}</div></div>
  ${dev.map(x=>`<div class="note">${esc(sel(x.t.seller).name)} ${x.t.time} 单价 ${f2(x.t.price)}，偏离均价 ${((x.t.price/avg-1)*100).toFixed(0)}%</div>`).join('')}</div>
  <div class="card"><b>需要关注</b><ul class="list"><li><span>在场未称重车辆</span><b>${onsite().length}</b></li><li><span>称了重，还没签过磅确认</span><b>${toSign().length}</b></li><li><span>签了过磅确认，待定价</span><b>${unpricedT().length}</b></li><li><span>称重和定价是同一个账号</span><b>0</b></li><li><span>已定价还没付款的卖货人</span><b>${unpaid}</b></li><li><span>回单金额不符的批次</span><b>${S.batches.filter(b=>b.ent===S.ent&&mism(b)).length}</b></li><li><span>收款户名非本人（已拦截）</span><b>${bad}</b></li><li><span>未手写签名（按手印）</span><b>${ts.filter(t=>t.signMode==='thumb').length}</b></li><li><span>预置皮重</span><b>${pre} / ${ts.length} 车</b></li><li><span>磅单缺号待说明</span><b>${S.skips.filter(s=>s.ent===S.ent&&!s.why).length}</b></li><li><span>待签收交接单</span><b>${tr}</b></li><li><span>出库单未登记验收</span><b>${unacc}</b></li><li><span>已验收待开销售发票</span><b>${acc.filter(s=>!s.inv).length}</b></li></ul></div>`};
+
+// ---------- 老板看板：日报、月报、年报 ----------
+// 历史数据为虚构，按厂和日期固定生成；今天的数取自演示里的实际操作
+const SEASON=9,FIRST=new Date(now.getFullYear()-2,SEASON-1,1),TODAY=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+const iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const addD=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+const rnd=seed=>{let h=2166136261;for(const c of seed)h=Math.imul(h^c.charCodeAt(0),16777619);return()=>{h=Math.imul(h^(h>>>15),2246822507);h=Math.imul(h^(h>>>13),3266489909);h^=h>>>16;return(h>>>0)/4294967296}};
+const SIZE={1:300,2:920,3:2300,4:380,5:290,6:360},CUST=['湖南某食品厂（示例）','湖南某槟榔加工厂（示例）'];
+const LEVEL={9:.5,10:.9,11:1.2,12:1,1:.45};// 各月来货多少，其余月份不收
+const hcache={};
+function histOf(ent){if(hcache[ent])return hcache[ent];const pool=ent==='S1'?[1,2,3,4,5,1]:[6,2,6,3],out=[];
+ for(let d=FIRST;d<TODAY;d=addD(d,1)){const r=rnd(ent+iso(d)),mo=d.getMonth()+1,lv=LEVEL[mo]||0,n=lv&&(r()>.06||+addD(d,1)===+TODAY)?Math.max(1,Math.round((ent==='S1'?6.5:3)*lv*(.6+r()*.8))):0;
+  const x={d:iso(d),n,jin:0,amt:0,pj:0,mn:0,mx:0,farm:0,btk:0,bno:0,bwait:0,pre:0,thumb:0,au:Math.min(5,n),bad:n&&r()<.03?1:0,gap:n&&r()<.05?1:0,unpaid:0,load:0,dry:0,sold:0,stock:0,sellers:{},cust:{}};
+  const base=7.9+(d.getFullYear()-FIRST.getFullYear())*.2+({9:-.5,10:-.2,11:.1,12:.3,1:.6}[mo]||0)+(r()-.5)*.5;
+  for(let i=0;i<n;i++){const s=sel(pool[Math.floor(r()*pool.length)]),jin=Math.round(SIZE[s.id]*(.75+r()*.5)),pr=cents(base+(s.type==='B'?-.25:0)+(r()-.5)*.3),amt=cents(jin*pr);
+   x.jin+=jin;x.pj+=jin;x.amt=cents(x.amt+amt);x.mn=x.mn?Math.min(x.mn,pr):pr;x.mx=Math.max(x.mx,pr);
+   if(s.type==='A')x.farm=cents(x.farm+amt);else{const k=r()<.8?'btk':(TODAY-d)/864e5<=30?'bwait':'bno';x[k]=cents(x[k]+amt)}
+   if([1,4,5,6].includes(s.id))x.pre++;if(r()<.05)x.thumb++;
+   const e=x.sellers[s.id]||(x.sellers[s.id]={jin:0,amt:0});e.jin+=jin;e.amt=cents(e.amt+amt)}
+  out.push(x)}
+ // 青果第 5 天变成干果；每 7 天发一次货，库存落到演示页今天的期初数
+ const floor=S.day[ent].open;let st=floor;out.forEach((x,i)=>{const g=i>4?out[i-5].jin:0;x.load=g;x.dry=Math.round(g*(.205+rnd(ent+'y'+x.d)()*.03));st+=x.dry;
+  if((out.length-1-i)%7===0&&st>floor){let o=st-floor;st=floor;if(ent==='S1'&&i===out.length-1)o=Math.max(0,o-1612);if(o>0){x.sold=Math.round(o*.99);x.cust[CUST[Math.floor(i/7)%2]]=x.sold}}x.stock=st});
+ return hcache[ent]=out}
+function liveDay(){const ts=mine(),x={d:iso(TODAY),live:true,n:ts.length,jin:0,amt:0,pj:0,mn:0,mx:0,farm:0,btk:0,bno:0,bwait:0,pre:0,thumb:0,au:0,bad:0,gap:S.skips.filter(g=>g.ent===S.ent).length,unpaid:0,load:0,dry:0,sold:0,stock:lotSum().j,sellers:{},cust:{}};
+ ts.forEach(t=>{const c=calc(t),s=sel(t.seller);x.jin+=c.jin;if(t.mode==='preset')x.pre++;if(t.signMode==='thumb')x.thumb++;
+  const e=x.sellers[s.id]||(x.sellers[s.id]={jin:0,amt:0});e.jin+=c.jin;
+  if(!isPriced(t))return;x.pj+=c.jin;x.amt=cents(x.amt+c.amt);e.amt=cents(e.amt+c.amt);x.mn=x.mn?Math.min(x.mn,t.price):t.price;x.mx=Math.max(x.mx,t.price);const bt=t.batch&&S.batches.find(b=>b.id===t.batch),ik=s.type==='A'?'farm':bt&&bt.inv?'btk':'bwait';x[ik]=cents(x[ik]+c.amt);if(!isPaid(t))x.unpaid=cents(x.unpaid+c.amt)});
+ const res=Object.values((S.audit[S.ent]||{res:{}}).res);x.au=res.length;x.bad=res.filter(r=>r==='bad').length;
+ S.ships.filter(s=>s.ent===S.ent&&s.st==='accepted').forEach(s=>{const q=s.net-(s.deduct||0);x.sold+=q;x.cust[s.cust]=(x.cust[s.cust]||0)+q});return x}
+const days=()=>histOf(S.ent).concat(liveDay());
+function sumDays(xs){const t={n:0,jin:0,amt:0,pj:0,mn:0,mx:0,farm:0,btk:0,bno:0,bwait:0,pre:0,thumb:0,au:0,bad:0,gap:0,unpaid:0,load:0,dry:0,sold:0,stock:xs.length?xs[xs.length-1].stock:0,sellers:{},cust:{}};
+ xs.forEach(x=>{['n','jin','amt','pj','farm','btk','bno','bwait','pre','thumb','au','bad','gap','unpaid','sold'].forEach(k=>t[k]+=x[k]);if(!x.live){t.load+=x.load;t.dry+=x.dry}
+  if(x.mn)t.mn=t.mn?Math.min(t.mn,x.mn):x.mn;t.mx=Math.max(t.mx,x.mx);
+  Object.entries(x.sellers).forEach(([k,v])=>{const e=t.sellers[k]||(t.sellers[k]={jin:0,amt:0});e.jin+=v.jin;e.amt+=v.amt});Object.entries(x.cust).forEach(([k,v])=>{t.cust[k]=(t.cust[k]||0)+v})});
+ t.avg=t.pj?t.amt/t.pj:0;return t}
+const range=(a,b)=>days().filter(x=>x.d>=iso(a)&&x.d<=iso(b));
+// 当前选中的月、年；key：月报 '2026-12'，年报 '2026'（收购季为起始年）
+const seasonOf=d=>d.getMonth()+1>=SEASON?d.getFullYear():d.getFullYear()-1;
+const repKeys=()=>{const R=S.rep,o=[];if(R.m==='month'){for(let d=FIRST;d<=TODAY;d=new Date(d.getFullYear(),d.getMonth()+1,1))o.push(iso(d).slice(0,7))}else{const e=R.basis==='year'?TODAY.getFullYear():seasonOf(TODAY);for(let y=FIRST.getFullYear();y<=e;y++)o.push(String(y))}return o};
+const repKey=()=>{const k=repKeys();return k.includes(S.rep.k)?S.rep.k:k[k.length-1]};
+const repName=k=>S.rep.m==='month'?`${k.slice(0,4)} 年 ${+k.slice(5)} 月`:S.rep.basis==='year'?`${k} 年${+k===FIRST.getFullYear()?`（${SEASON} 月起）`:''}`:`${k}–${+k+1} 收购季`;
+function repSpan(k,back){if(S.rep.m==='month'){const y=+k.slice(0,4),m=+k.slice(5)-1-(back||0);return[new Date(y,m,1),new Date(y,m+1,0)]}const y=+k-(back||0);return S.rep.basis==='year'?[new Date(y,0,1),new Date(y,11,31)]:[new Date(y,SEASON-1,1),new Date(y+1,SEASON-1,0)]}
+// 和上期比：本期没过完时，上期也只取到同一天
+function repPrev(k){const[a,b]=repSpan(k),[c,e]=repSpan(k,1),cut=b>TODAY;if(c<FIRST)return null;let end=e;if(cut){if(S.rep.m==='month')end=new Date(c.getFullYear(),c.getMonth(),Math.min(TODAY.getDate(),e.getDate()));else{const last=new Date(TODAY.getFullYear()-1,TODAY.getMonth()+1,0).getDate();end=new Date(TODAY.getFullYear()-1,TODAY.getMonth(),Math.min(TODAY.getDate(),last))}}
+ return{t:sumDays(range(c,end)),name:(S.rep.m==='month'?'上月':S.rep.basis==='year'?'上年':'上一季')+(cut?'同期':'')}}
+const big=n=>Math.abs(n)>=1e5?f2(n/1e4)+'万':f1(Math.abs(n)>=1e4?Math.round(n):n);
+const pct=(a,b)=>b>0&&Math.abs(a/b-1)<.0005?'持平':b>0?`${a>=b?'+':'−'}${Math.abs((a/b-1)*100).toFixed(1)}%`:'—';
+// 图：一张图只放一个量；点或划到某一格，上面显示具体数字
+const niceMax=v=>{if(!(v>0))return 1;const p=10**Math.floor(Math.log10(v));return[1,2,4,5,10].map(k=>k*p).find(k=>k>=v)};
+const axN=v=>v>=1e4?f1(v/1e4)+'万':f1(v);
+function chart(id,items,kind,unit){const W=320,H=132,l=36,r=6,t=10,b=18,iw=W-l-r,ih=H-t-b,vs=items.map(i=>i.v).filter(v=>v>0),step=iw/items.length;if(!vs.length)return '<p class="mute">这段时间没有收购。</p>';
+ let lo=0,hi=niceMax(Math.max(...vs));if(kind==='line'){lo=Math.floor((Math.min(...vs)-.05)*2)/2;hi=Math.ceil((Math.max(...vs)+.05)*2)/2}
+ const y=v=>t+ih-(v-lo)/(hi-lo)*ih,cx=i=>l+step*(i+.5),bw=Math.max(2,Math.min(24,step-2));
+ const grid=[lo,(lo+hi)/2,hi].map(v=>`<line class="ax" x1="${l}" x2="${W-r}" y1="${y(v)}" y2="${y(v)}"/><text x="${l-5}" y="${y(v)+3.5}" text-anchor="end">${kind==='line'?v.toFixed(2):axN(v)}</text>`).join('');
+ const lab=items.map((it,i)=>it.lab?`<text x="${cx(i)}" y="${H-4}" text-anchor="middle">${it.lab}</text>`:'').join('');
+ let marks='';
+ if(kind==='bar')marks=items.map((it,i)=>{if(!(it.v>0))return '';const h=y(0)-y(it.v),q=Math.min(4,bw/2,h),x0=cx(i)-bw/2,y0=y(it.v);return `<path class="m" d="M${x0} ${y(0)}V${y0+q}Q${x0} ${y0} ${x0+q} ${y0}H${x0+bw-q}Q${x0+bw} ${y0} ${x0+bw} ${y0+q}V${y(0)}Z"/>`}).join('');
+ else{let d='',on=false;items.forEach((it,i)=>{if(it.v>0){d+=`${on?'L':'M'}${cx(i)} ${y(it.v)}`;on=true}else on=false});const alone=items.map((it,i)=>it.v>0&&(items.length<=12||(!(items[i-1]?.v>0)&&!(items[i+1]?.v>0)))?`<circle class="dot" cx="${cx(i)}" cy="${y(it.v)}" r="4"/>`:'').join('');marks=`<path class="ln" d="${d}"/>${alone}`}
+ const hit=items.map((it,i)=>`<rect class="hit" data-act="repPt" data-c="${id}" data-t="${esc(it.full)}：${it.v>0?(kind==='line'?f2(it.v):f1(it.v))+' '+unit:it.un?'还没到':'没有收购'}" x="${l+step*i}" y="${t}" width="${step}" height="${ih}"/>`).join('');
+ return `<svg class="ch" viewBox="0 0 ${W} ${H}" role="img" aria-label="${id==='jin'?'收购量柱状图':'均价折线图'}，具体数字见下面的表格">${grid}${marks}${lab}${hit}</svg>`}
+function repNav(){const R=S.rep,seg=`<div class="seg" role="group" aria-label="报表周期">${[['day','日报'],['month','月报'],['year','年报']].map(([k,t])=>`<button data-act="repM" data-k="${k}" aria-pressed="${R.m===k}">${t}</button>`).join('')}</div>`;
+ const basis=R.m==='year'?`<div class="seg" style="margin-top:8px" role="group" aria-label="年报口径">${[['year','按自然年'],['season','按收购季']].map(([k,t])=>`<button data-act="repB" data-k="${k}" aria-pressed="${R.basis===k}">${t}</button>`).join('')}</div>`:'';
+ let mid,i,n;if(R.m==='day'){const d=R.d||iso(TODAY);mid=`<input type="date" data-rep="d" aria-label="选日期" min="${iso(FIRST)}" max="${iso(TODAY)}" value="${d}">`;i=d<=iso(FIRST)?0:1;n=d>=iso(TODAY)?i+1:i+2}
+ else{const ks=repKeys(),k=repKey();i=ks.indexOf(k);n=ks.length;mid=`<select data-rep="k" aria-label="选${R.m==='month'?'月份':'年份'}">${ks.slice().reverse().map(x=>`<option value="${x}" ${x===k?'selected':''}>${repName(x)}</option>`).join('')}</select>`}
+ return `${seg}${basis}<div class="repnav"><button class="btn ghost" data-act="repGo" data-n="-1" aria-label="往前" ${i===0?'disabled':''}>‹</button>${mid}<button class="btn ghost" data-act="repGo" data-n="1" aria-label="往后" ${i>=n-1?'disabled':''}>›</button></div>`}
+const kpi=xs=>`<div class="kpi">${xs.map(([v,t])=>`<div><b>${v}</b><span>${t}</span></div>`).join('')}</div>`;
+const watch=t=>`<div class="card"><b>监督情况</b><ul class="list"><li><span>抽查张数 / 有疑问</span><b>${t.au} / ${t.bad}</b></li><li><span>磅单缺号</span><b>${t.gap} 次</b></li><li><span>预置皮重占比</span><b>${t.n?(t.pre/t.n*100).toFixed(0):0}%</b></li><li><span>按手印占比</span><b>${t.n?(t.thumb/t.n*100).toFixed(0):0}%</b></li></ul></div>`;
+function pastDay(d){const t=sumDays(days().filter(x=>x.d===d));return kpi([[t.n,'收购车次'],[big(t.jin),'青果斤数'],[big(Math.round(t.amt)),'金额（元）']])+kpi([[t.avg?f2(t.avg):'—','均价（元/斤）'],[big(t.sold),'销售数量（斤）'],[big(t.stock),'当天末干果库存（斤）']])
+ +(t.n?`<div class="card"><b>当天单价</b><p class="mute" style="margin:4px 0 0">最低 ${f2(t.mn)}，最高 ${f2(t.mx)} 元/斤</p></div>${watch(t)}`:'<p class="mute">这一天没有收购。</p>')+'<p class="mute">"今日抽查"和"需要关注"是当天要处理的事，只在今天的日报里显示。</p>'}
+function repSum(){const R=S.rep,k=repKey(),[a,b]=repSpan(k),xs=range(a,b),t=sumDays(xs),pv=repPrev(k),mon=R.m==='month',items=[];
+ if(mon){for(let d=a;d<=b;d=addD(d,1)){const x=xs.find(x=>x.d===iso(d)),n=d.getDate();items.push({lab:n===1||n%5===0?n:'',full:`${d.getMonth()+1}月${n}日${x&&x.live?'（今天）':''}`,key:iso(d),un:d>TODAY,s:sumDays(x?[x]:[])})}}
+ else for(let i=0;i<12;i++){const d=new Date(a.getFullYear(),a.getMonth()+i,1),m=iso(d).slice(0,7);items.push({lab:i%2?'':`${d.getMonth()+1}月`,full:`${d.getFullYear()}年${d.getMonth()+1}月`,key:m,un:d>TODAY,s:sumDays(xs.filter(x=>x.d.startsWith(m)))})}
+ const cmp=pv?`<table class="tbl"><thead><tr><th></th><th class="n">本期</th><th class="n">${pv.name}</th><th class="n">变化</th></tr></thead><tbody>${[['车次','n',f1],['收购量（斤）','jin',big],['金额（元）','amt',big],['均价（元/斤）','avg',v=>v?f2(v):'—'],['销售（斤）','sold',big]].map(([h,f,fm])=>`<tr><td>${h}</td><td class="n">${fm(t[f])}</td><td class="n">${fm(pv.t[f])}</td><td class="n">${f==='avg'&&!t.avg?'—':pct(t[f],pv.t[f])}</td></tr>`).join('')}</tbody></table>`:'<p class="mute" style="margin:4px 0 0">上一期的数据不全，不做对比。</p>';
+ const rows=items.filter(i=>i.s.n||i.s.sold),u=mon?'每天':'每月';
+ const card=(id,h,kind,unit,f)=>`<div class="card"><b>${h}</b><div class="mute" id="rd-${id}" aria-live="polite">点图上的位置看具体数字</div>${chart(id,items.map(i=>({lab:i.lab,full:i.full,v:f(i.s),un:i.un})),kind,unit)}</div>`;
+ const top=(h,xs,sub)=>`<div class="card"><b>${h}</b>${xs.length?`<ul class="list">${xs.slice(0,5).map(([n,j,x])=>`<li><span>${esc(n)}<br><span class="mute">${sub(x)}</span></span><b>${big(j)} 斤</b></li>`).join('')}</ul>`:'<p class="mute">这段时间没有。</p>'}</div>`;
+ const tot=o=>Object.values(o).reduce((a,v)=>a+(typeof v==='number'?v:v.jin),0)||1;
+ return kpi([[f1(t.n),'收购车次'],[big(t.jin),'青果斤数'],[big(Math.round(t.amt)),'金额（元）']])+kpi([[t.avg?f2(t.avg):'—','均价（元/斤）'],[big(t.sold),'销售数量（斤）'],[big(t.stock),b>TODAY?'现在干果库存（斤）':'期末干果库存（斤）']])
+ +`<div class="card"><b>和${pv?pv.name:mon?'上月':'上期'}比</b>${cmp}</div>`
+ +card('jin',`${u}收购量（斤）`,'bar','斤',s=>s.jin)+card('avg',`${u}均价（元/斤）`,'line','元/斤',s=>s.avg)
+ +`<details class="card"><summary><b>${u}的数字</b><span class="mute" style="margin-left:auto">点开或收起</span></summary><table class="tbl"><thead><tr><th>${mon?'日期':'月份'}</th><th class="n">车次</th><th class="n">斤数</th><th class="n">均价</th><th class="n">金额</th></tr></thead><tbody>${rows.map(i=>`<tr><td><button class="lk" data-act="repIn" data-k="${i.key}">${mon?i.key.slice(5):i.key}</button></td><td class="n">${i.s.n}</td><td class="n">${f1(i.s.jin)}</td><td class="n">${i.s.avg?f2(i.s.avg):'—'}</td><td class="n">${big(Math.round(i.s.amt))}</td></tr>`).join('')}<tr><td><b>合计</b></td><td class="n"><b>${f1(t.n)}</b></td><td class="n"><b>${f1(t.jin)}</b></td><td class="n"><b>${t.avg?f2(t.avg):'—'}</b></td><td class="n"><b>${big(Math.round(t.amt))}</b></td></tr></tbody></table></details>`
+ +`<div class="card"><b>出干率</b><div class="row"><span class="mute">选果入库 ${big(t.dry)} 斤 ÷ 对应投料 ${big(t.load)} 斤${b>TODAY?'（不含今天）':''}</span><b style="font-size:21px">${t.load?(t.dry/t.load*100).toFixed(1)+'%':'—'}</b></div><p class="mute" style="margin:4px 0 0">${mon?'按月的出干率只看趋势，准确数以选果区清空时算的为准。':'准确的出干率按收购季算，收完一季再和核定单耗对比。'}</p></div>`
+ +`<div class="card"><b>付款和发票（元）</b><ul class="list"><li><span>还没付款</span><b>${big(t.unpaid)}</b></li><li><span>农户，开收购发票</span><b>${big(t.farm)}</b></li><li><span>收购商，有票</span><b>${big(t.btk)}</b></li><li><span>收购商，待收票</span><b>${big(t.bwait)}</b></li><li><span>收购商，无票</span><b>${big(t.bno)}</b></li></ul></div>`
+ +(mon?'':top('主要卖货人',Object.entries(t.sellers).map(([id,v])=>[sel(+id).name,v.jin,v]).sort((a,b)=>b[1]-a[1]),v=>`占 ${(v.jin/tot(t.sellers)*100).toFixed(0)}% · ¥ ${big(Math.round(v.amt))}`)+top('主要客户（按销售数量）',Object.entries(t.cust).map(([n,v])=>[n,v,v]).sort((a,b)=>b[1]-a[1]),v=>`占 ${(v/tot(t.cust)*100).toFixed(0)}%`))
+ +watch(t)+'<p class="mute">历史数据为虚构。收购量、金额、销售量是每天加起来的；库存取期末那天的数，不累加。</p>'}
+V.boss=()=>{const R=S.rep,td=R.m==='day'&&(!R.d||R.d===iso(TODAY));return `<h2>${ENTS[S.ent].short} · ${R.m==='day'?(td?'今日':R.d):repName(repKey())}</h2>${repNav()}${td?V.bossToday():R.m==='day'?pastDay(R.d):repSum()}`};
+const repMove=n=>{const R=S.rep;if(R.m==='day'){const[y,m,d]=(R.d||iso(TODAY)).split('-').map(Number),x=iso(new Date(y,m-1,d+n));if(x>=iso(FIRST)&&x<=iso(TODAY))S.rep={...R,d:x}}else{const ks=repKeys(),k=ks[ks.indexOf(repKey())+n];if(k)S.rep={...R,k}}};
+const showPt=el=>{const o=document.getElementById('rd-'+el.dataset.c);if(!o)return;o.textContent=el.dataset.t;el.parentNode.querySelectorAll('.hit.on').forEach(x=>x.classList.remove('on'));el.classList.add('on')};
 
 function render(){
  const role=ROLE[S.view],badge=r=>{const n=r==='buy'?onsite().length+toSign().length:r==='price'?unpricedN():r==='prod'?pend(x=>!!x.kiln).length:r==='wh'?pend(x=>x.to==='青果库'||x.to==='干果仓库').length:r==='out'?S.ships.filter(s=>s.ent===S.ent&&s.st==='transit').length:0;return n?`<i>${n}</i>`:''};
@@ -670,6 +771,11 @@ document.addEventListener('click',ev=>{const el=ev.target.closest('button,[data-
  if(a==='osign'){if(!ink.length){$('#sig').style.borderColor='var(--warn)';return}commitShip($('#sig').toDataURL('image/png'));go('odoc');return}
  if(a==='demoShip'){const sh=ensureShip();demoShipFill(sh);if(!(shipBags(sh)>0)){go('out');return}commitShip(null);render();return}
  if(a==='accept'){const s=S.ships.find(s=>s.id===ds.id);s.deduct=Math.max(0,+$(`#ded-${ds.id}`).value||0);s.st='accepted';s.accAt=hm();led(s.id,'到货验收',`${s.cust} 出库 ${f1(s.net)} 斤，${s.deduct?'扣重 '+f1(s.deduct)+' 斤':'全收'}，结算 ${f1(s.net-s.deduct)} 斤`);S.msg=`出库单 ${s.id.slice(-3)} 已登记验收：出库数量 ${f1(s.net)} 斤，结算数量 ${f1(s.net-s.deduct)} 斤，计入今天的销售数量。`;render();return}
+ if(a==='repPt'){showPt(el);return}
+ if(a==='repM'){S.rep={...S.rep,m:ds.k,d:null,k:null};render();return}
+ if(a==='repB'){S.rep={...S.rep,basis:ds.k,k:null};render();return}
+ if(a==='repGo'){repMove(+ds.n);render();return}
+ if(a==='repIn'){S.rep=S.rep.m==='month'?{...S.rep,m:'day',d:ds.k}:{...S.rep,m:'month',k:ds.k};go('boss');return}
  if(a==='auditNew'){S.audit[S.ent]=null;render();return}
  if(a==='audit'){auditOf().res[ds.id]=ds.r;render();return}
  const ks=K();
@@ -697,7 +803,9 @@ document.addEventListener('input',ev=>{const t=ev.target,ds=t.dataset,pos=t.sele
  if(ds.need&&S.ship){const sh=S.ship,g=ds.need,v=Math.max(0,Math.min(stockOf(g),Math.floor(+t.value||0)));sh.items.find(i=>i.grade===g).bags=v;sh.picks=sh.picks.filter(p=>L().find(l=>l.id===p.lot).grade!==g).concat(alloc(g,v));render();keep(t.id,pos);return}
  if(ds.pk&&S.ship){const sh=S.ship,l=L().find(l=>l.id===ds.pk),v=Math.max(0,Math.min(l.bags,Math.floor(+t.value||0))),p=sh.picks.find(p=>p.lot===ds.pk);if(p)p.bags=v;else sh.picks.push({lot:ds.pk,bags:v});
   sh.items.find(i=>i.grade===l.grade).bags=sh.picks.filter(p=>L().find(x=>x.id===p.lot).grade===l.grade).reduce((a,p)=>a+p.bags,0);render();keep(t.id,pos)}});
-document.addEventListener('change',ev=>{const t=ev.target;if(t.dataset.f&&S.draft&&t.tagName==='SELECT'){S.draft[t.dataset.f]=t.value;render();return}
+document.addEventListener('pointerover',ev=>{if(ev.pointerType==='mouse'&&ev.target.classList&&ev.target.classList.contains('hit'))showPt(ev.target)});
+document.addEventListener('change',ev=>{const t=ev.target;if(t.dataset.rep){const v=t.value;if(t.dataset.rep==='d')S.rep={...S.rep,d:v>=iso(FIRST)&&v<=iso(TODAY)?v:null};else S.rep={...S.rep,k:v};render();return}
+ if(t.dataset.f&&S.draft&&t.tagName==='SELECT'){S.draft[t.dataset.f]=t.value;render();return}
  if(t.dataset.photo&&t.files[0]){const k=t.dataset.photo;watermark(t.files[0],k,url=>addPhoto(k,url));return}
  if(t.dataset.trace){S.traceId=t.value;render();return}
  if(t.dataset.rcpt&&t.files[0]){S.batches.find(b=>b.id===t.dataset.rcpt).rcpt=true;t.closest('.fbtn').firstChild.textContent='回单已拍 ✓';return}
