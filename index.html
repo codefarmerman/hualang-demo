@@ -185,7 +185,10 @@ const md=`${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
 const hm=()=>{const d=new Date();return `${pad(d.getHours())}:${pad(d.getMinutes())}`};
 const f1=n=>(Math.round(n*10)/10).toLocaleString('zh-CN',{maximumFractionDigits:1});
 const f2=n=>n.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
-const cents=n=>Math.round(n*100)/100;
+const cents=n=>Math.round(+(n*100).toFixed(6))/100;
+// 录入的数字只收普通写法：空的、负的、1e3、abc 一律算没录对（NaN），不悄悄当成 0
+const num=v=>/^\d+(\.\d+)?$/.test(String(v).trim())?+v:NaN;
+const int=v=>/^\d+$/.test(String(v).trim())?+v:NaN;
 const upper=n=>{const D='零壹贰叁肆伍陆柒捌玖',U='分角元拾佰仟万拾佰仟亿';const s=String(Math.round(n*100));if(s==='0')return'零元整';let o='';for(let i=0;i<s.length;i++)o+=D[s[i]]+U[s.length-1-i];o=o.replace(/零[拾佰仟]/g,'零').replace(/零+/g,'零').replace(/零(万|亿|元)/g,'$1').replace(/亿万/,'亿').replace(/零角零分$/,'整').replace(/零分$/,'').replace(/零角/,'零').replace(/^元/,'');return /[角分整]$/.test(o)?o:o+'整'};
 const BAG=80;
 const GR=['一级','二级','统果','次果'];
@@ -213,7 +216,7 @@ const OA=[og('4号','12-08',3900,[srcG('王海',3,880),srcG('符明',2,1810),src
 const OB=[og('2号','12-10',4010,[srcG('王海',4,1180),srcG('吉文',2,380),srcG('陈建',1,2450,SQ)]),og('5号','12-10',3890,[srcG('王海',2,590),srcG('符明',2,1820),srcG('林春',1,280),srcG('陈建',1,1200,SQ)])];
 const OC=[og('2号','12-08',3550,[srcG('王秀英',3,1010),srcG('符明',1,1010),srcG('陈建',1,1530,SQ)])];
 
-const S={ent:'S1',view:'home',zoom:false,draft:null,onsite:[],traceId:null,closed:{},outNo:{S1:5031,S2:813},pending:null,last:null,ship:null,lastShip:null,signAlt:false,skips:[],batches:[],moved:{},gloss:{S1:0,S2:0},lastDest:{S1:'2号',S2:'store'},cleared:{},audit:{},rep:{m:'day',d:null,k:null,basis:'year'},msg:'',seq:{},
+const S={ent:'S1',view:'home',zoom:false,draft:null,onsite:[],traceId:null,closed:{},outNo:{S1:5031,S2:813},pending:null,last:null,ship:null,lastShip:null,signAlt:false,gf:{},skips:[],batches:[],moved:{},gloss:{S1:0,S2:0},lastDest:{S1:'2号',S2:'store'},cleared:{},audit:{},rep:{m:'day',d:null,k:null,basis:'year'},msg:'',seq:{},
  tickets:[
   T('S1',1,13121,1,245,100,'preset',0,8.6,'18:05','2号'),
   T('S1',2,13122,2,1680,1210,'real',2,8.5,'18:40','2号'),
@@ -261,7 +264,7 @@ function recvTransfer(x,who){x.st='done';x.recvAt=hm();x.receiver=who;let opened
    k.src.push({name:t?sel(t.seller).name:'青果库溢余',time:t?t.time:'—',jin:s.jin,how:x.from==='青果库'?(t?'青果库转入（领料实称）':'实称比账面多出'):(x.est?'直接进炉（拆分，估）':'直接进炉')})});
   led(x.id,'青果投料',`${x.from} → ${x.kiln}烤房 ${f1(x.jin)} 斤（签收即领料）${opened?'，自动开炉':''}`)}
  else if(x.item==='青果'){led(x.id,'青果入库',`卸货区 → 青果库 ${f1(x.jin)} 斤${x.est?'（拆分，估）':''}`)}
- else if(x.item==='干果'){sellable(x).forEach((g,i)=>{if(g.jin<=0&&g.bags<=0)return;L().push({id:'L'+Date.now()+i,date:md,grade:g.grade,bags:g.bags,jin:g.jin,loc:'C-'+pad(L().length+1),from:x.origin||[],xid:x.id});S.day[S.ent].in+=g.jin});
+ else if(x.item==='干果'){sellable(x).forEach((g,i)=>{if(g.jin<=0&&g.bags<=0)return;L().push({id:'L'+x.id+i,date:md,grade:g.grade,bags:g.bags,jin:g.jin,loc:'C-'+pad(L().length+1),from:x.origin||[],xid:x.id});S.day[S.ent].in+=g.jin});
   led(x.id,'干果入库',`选果区 → 干果仓库 ${sellable(x).reduce((a,g)=>a+g.bags,0)} 袋 ${f1(sellable(x).reduce((a,g)=>a+g.jin,0))} 斤`)}
  return opened}
 // 付款批次：出纳截单时，把这个人所有已签过磅确认、已定价、未付款的结算单合成一批
@@ -473,9 +476,16 @@ V.close=()=>{const c=closeItems(),blk=blkN(c),gaps=S.skips.filter(g=>g.ent===S.e
  <button class="btn full acc" data-act="closeDay" ${blk?'disabled':''}>${done?'重新检查并生成附件包':'收工，生成今日附件包'}</button><p class="mute">${blk?`还有 ${blk} 项要先处理。`:'可以收工。没付款、金额不符的会在附件包封面标红。'}</p>`};
 
 // ---------- 生产 ----------
-const gradeDefaults=w=>{const tot=w.reduce((a,x)=>a+kilnLoad(x.k),0)||4000,dry=tot*0.245;return [['一级',.43],['二级',.34],['统果',.17],['次果',.06]].map(([n,p])=>{const j=Math.round(dry*p);return [n,j,Math.round(j/BAG)]}).concat([['杂质',Math.round(tot*.003),0]])};
+// 估算值按勾选的来源逐炉算，同一炉已经提交过的部分扣掉；手工改过的数放在 gf.val，来源变了也不覆盖
+const gradeDefaults=ks=>{const est=(g,p)=>Math.round(ks.reduce((a,k)=>a+Math.max(0,kilnLoad(k)*p-((k.got||{})[g]||0)),0));
+ return [['一级',.43],['二级',.34],['统果',.17],['次果',.06]].map(([n,p])=>{const j=est(n,.245*p);return [n,j,j>0?Math.max(1,Math.round(j/BAG)):0]}).concat([['杂质',est('杂质',.003),0]])};
+const gf=()=>S.gf[S.ent]||(S.gf[S.ent]={off:[],part:[],val:{}});
+const waiting=()=>K().filter(k=>k.st==='wait');
+const gradeErr=gs=>{for(const g of gs){if(!(g.jin>=0))return `${g.grade}的重量要填不小于 0 的数字，没有就填 0。`;if(!(Number.isInteger(g.bags)&&g.bags>=0))return `${g.grade}的袋数要填不小于 0 的整数，没有就填 0。`;if(g.grade==='杂质')continue;
+  if(g.jin>0&&!g.bags)return `${g.grade}有重量没有袋数，补上袋数再提交。`;if(g.bags>0&&!(g.jin>0))return `${g.grade}有袋数没有重量，补上重量再提交。`}
+ return gs.some(g=>g.grade!=='杂质'&&g.jin>0)?'':'四个等级都是 0，没有可以入库的干果。'};
 V.prod=()=>{const ks=K(),inK=pend(x=>!!x.kiln),by={};inK.forEach(x=>{(by[x.kiln]=by[x.kiln]||[]).push(x)});
- const stLabel={idle:'空闲',load:'装料中',bake:'在烤',ready:'待出炉',wait:'待选',done:'已选完'},w=ks.map((k,i)=>({k,i})).filter(x=>x.k.st==='wait'),toWh=pend(x=>x.item==='干果'),tgt=ks.filter(k=>k.st==='load'||k.st==='idle'),st=storeSum(),G=gradeDefaults(w);
+ const stLabel={idle:'空闲',load:'装料中',bake:'在烤',ready:'待出炉',wait:'待选',done:'已选完'},w=ks.map((k,i)=>({k,i})).filter(x=>x.k.st==='wait'),toWh=pend(x=>x.item==='干果'),tgt=ks.filter(k=>k.st==='load'||k.st==='idle'),st=storeSum(),F=gf(),G=gradeDefaults(waiting().filter(k=>!F.off.includes(k.k))),ed=G.flatMap(([n],x)=>[F.val['w'+x]!==undefined?n+'重量':'',F.val['b'+x]!==undefined?n+'袋数':'']).filter(Boolean);
  return `${S.msg?`<div class="note k">${esc(S.msg)}</div>`:''}
  ${inK.length?`<h3>待班长签收（送往烤房）</h3>${Object.entries(by).map(([kn,xs])=>`<div class="card hot"><div class="row"><b>送往 ${esc(kn)}烤房 · ${xs.length} 张交接单</b><span class="chip w">在途</span></div>
   <ul class="list">${xs.map(x=>`<li><span>${esc(x.id.slice(-3))} · ${esc(x.from)}<br><span class="mute">${x.sendAt} 发出 · 移交人 ${esc(x.sender)}</span></span><span>${f1(x.jin)} 斤${x.est?'（估）':x.w3?'（实称）':''}</span></li>`).join('')}</ul>
@@ -488,8 +498,8 @@ V.prod=()=>{const ks=K(),inK=pend(x=>!!x.kiln),by={};inK.forEach(x=>{(by[x.kiln]
  ${k.st==='load'?`<button class="btn sm full" data-act="seal" data-i="${i}">${(by[k.k]||[]).length?`签收 ${by[k.k].length} 张并封炉`:'封炉'}</button>`:''}
  ${k.st==='ready'?`<div class="row" style="margin-top:6px"><button class="btn sm" data-act="out" data-i="${i}">合格出炉</button><button class="btn ghost sm" data-act="rework" data-i="${i}">返烤</button></div>`:''}
  ${k.src.length?`<details><summary class="mute">来源车次（${k.src.length}）</summary>${k.src.map(s=>`<div class="mute">${esc(s.name)} ${s.time} · ${f1(s.jin)} 斤 · ${s.how}</div>`).join('')}</details>`:''}</div>`).join('')}</div>
- <h3>选果：一页提交</h3>${w.length?w.map(({k,i})=>`<div class="card row"><label class="chk"><input type="checkbox" id="g-${i}" checked> ${k.k}（${k.out} 出炉）</label><label class="chk"><input type="checkbox" id="d-${i}" checked> 已选完</label></div>`).join(''):'<p class="mute">没有待选的烤房。把"待出炉"的烤房点"合格出炉"试试。</p>'}
- ${w.length?`<p class="mute" style="margin:0 0 4px">来源烤房默认全选。提交即开交接单移交仓库。</p><div class="gr mute"><span>等级</span><span>重量（斤）</span><span>袋数</span></div>${G.map(([n,j,b],x)=>`<div class="gr"><span>${n}</span><input id="w-${x}" inputmode="decimal" value="${j}" aria-label="${n}重量"><input id="b-${x}" inputmode="numeric" value="${b}" aria-label="${n}袋数"></div>`).join('')}
+ <h3>选果：一页提交</h3>${w.length?w.map(({k,i})=>`<div class="card row"><label class="chk"><input type="checkbox" id="g-${i}" data-src="${k.k}" ${F.off.includes(k.k)?'':'checked'}> ${k.k}（${k.out} 出炉）</label><label class="chk"><input type="checkbox" id="d-${i}" data-fin="${k.k}" ${F.part.includes(k.k)?'':'checked'}> 已选完</label></div>`).join(''):'<p class="mute">没有待选的烤房。把"待出炉"的烤房点"合格出炉"试试。</p>'}
+ ${w.length?`<p class="mute" style="margin:0 0 4px">来源烤房默认全选。下面是按勾选的烤房算出来的估算值，称出来以后照实称数改。提交即开交接单移交仓库。</p>${ed.length?`<div class="note">你手工改过 ${ed.join('、')}，改变来源烤房时不会覆盖，请复核。<button class="btn ghost sm" style="margin-top:6px" data-act="gradeReset">全部恢复成估算值</button></div>`:''}<div class="gr mute"><span>等级</span><span>重量（斤）</span><span>袋数</span></div>${G.map(([n,j,b],x)=>`<div class="gr"><span>${n}</span><input id="w-${x}" data-gr="w${x}" inputmode="decimal" value="${esc(F.val['w'+x]??j)}" aria-label="${n}重量"><input id="b-${x}" data-gr="b${x}" inputmode="numeric" value="${esc(F.val['b'+x]??b)}" aria-label="${n}袋数"></div>`).join('')}
  <button class="btn full" data-act="lot">提交，移交仓库</button>`:''}
  ${toWh.length?`<div class="note">已开出 ${toWh.length} 张交接单送往干果仓库，等仓管签收后计入库存。</div>`:''}
  <h3>每周清空点</h3><div class="card">${S.cleared[S.ent]?(()=>{const c=S.cleared[S.ent];return `<div class="row"><span>本区间成数（出干率）</span><b style="font-size:22px">${(c.r*100).toFixed(1)}%</b></div><div class="row"><span>实际单耗 / 核定单耗（示例）</span><b>${c.u.toFixed(2)} / 4.00</b></div><p class="mute" style="margin:6px 0 0">干果 ${f1(c.dry)} 斤 ÷ 投料青果 ${f1(c.green)} 斤</p>`})():`<p class="mute" style="margin:0 0 8px">选果区的货全部选完后点这里：已出炉的烤房自动标为"已选完"，系统算出这一段准确的成数。</p><button class="btn sm" data-act="clearpt">选果区已清空</button>`}</div>`};
@@ -502,7 +512,7 @@ V.wh=()=>{const ks=K(),inW=pend(x=>x.to==='青果库'||x.to==='干果仓库'),ls
  const end=dy.open+dy.in-dy.out-dy.loss;
  return `${S.msg?`<div class="note k">${esc(S.msg)}</div>`:''}
  ${inW.length?`<h3>待仓管签收</h3>${inW.map(x=>`<div class="card hot"><div class="row"><b>交接单 ${esc(x.id.slice(-3))}</b><span class="chip w">在途 · ${x.sendAt} 发出</span></div>
-  <div class="flow"><b>${esc(x.from)}</b> → <b>${esc(x.to)}</b> · ${x.item==='干果'?sellable(x).map(g=>`${g.grade}${g.bags}袋`).join('、'):'青果 '+f1(x.jin)+' 斤'+(x.est?'（估）':'')}</div>
+  <div class="flow"><b>${esc(x.from)}</b> → <b>${esc(x.to)}</b> · ${x.item==='干果'?sellable(x).map(g=>`${g.grade}${g.bags}袋 ${f1(g.jin)}斤${g.est?'（估）':''}`).join('、'):'青果 '+f1(x.jin)+' 斤'+(x.est?'（估）':'')}</div>
   <p class="mute" style="margin:2px 0 8px">移交人：${esc(x.sender)} 已签 · 接收人：待签收</p><button class="btn sm" data-act="recv" data-id="${x.id}">仓管签收</button></div>`).join('')}`:''}
  <h3>库存总览</h3><div class="kpi"><div><b>${f1(st)}</b><span>青果库（斤）</span></div><div><b>${bake.length} 炉</b><span>在烤 ${f1(bake.reduce((a,k)=>a+kilnLoad(k),0))} 斤青果</span></div><div><b>${wait.length} 炉</b><span>待选干果</span></div></div>
  <div class="kpi"><div><b>${ls.b}</b><span>干果成品（袋）</span></div><div><b>${f1(ls.j)}</b><span>干果成品（斤）</span></div><div><b>${tr.length+shipT.length}</b><span>在途单据</span></div></div>
@@ -533,23 +543,35 @@ V.trace=()=>{const sh=S.ships.filter(s=>s.ent===S.ent);if(!sh.length)return `<h2
 const stockOf=g=>L().filter(l=>l.grade===g).reduce((a,l)=>a+l.bags,0);
 function alloc(g,bags){const out=[];let need=bags;L().filter(l=>l.grade===g&&l.bags>0).sort((a,b)=>a.date.localeCompare(b.date)).forEach(l=>{if(need<=0)return;const b=Math.min(l.bags,need);out.push({lot:l.id,bags:b});need-=b});return out}
 function newShip(o){const items=GR.map(g=>({grade:g,bags:Math.min(stockOf(g),o?(o.items.find(i=>i.grade===g)||{bags:0}).bags:0)}));
- const sh={order:o?o.id:null,cust:o?o.cust:'湖南某食品厂（示例）',items,picks:[],empty:'',full:'',auto:true,no:S.outNo[S.ent],wphoto:null,driver:'张师傅',plate:'湘A·示例66'};items.forEach(it=>sh.picks.push(...alloc(it.grade,it.bags)));S.ship=sh;return sh}
+ const sh={order:o?o.id:null,cust:o?o.cust:'湖南某食品厂（示例）',items,picks:[],empty:'',full:'',auto:true,no:S.outNo[S.ent],wphoto:null,why:'',driver:'张师傅',plate:'湘A·示例66'};items.forEach(it=>sh.picks.push(...alloc(it.grade,it.bags)));S.ship=sh;return sh}
 function ensureShip(){if(S.ship)return S.ship;return newShip(S.orders[S.ent].find(o=>o.st==='open')||null)}
 const shipEst=sh=>sh.picks.reduce((a,p)=>{const l=L().find(l=>l.id===p.lot);return a+(l?l.jin/l.bags*p.bags:0)},0);
 const shipBags=sh=>sh.picks.reduce((a,p)=>a+(+p.bags||0),0);
 const autoWeigh=sh=>{if(sh.auto){if(shipBags(sh)>0){sh.empty=8200;sh.full=Math.round(8200+shipEst(sh)/2*1.003)}else{sh.empty='';sh.full=''}}};
 const demoBags=sh=>{if(shipBags(sh)>0)return;const it=sh.items.find(i=>stockOf(i.grade)>0);if(it){it.bags=Math.min(10,stockOf(it.grade));sh.picks=alloc(it.grade,it.bags)}};
 const demoShipFill=sh=>{demoBags(sh);autoWeigh(sh);if(!sh.wphoto)sh.wphoto=samplePhoto('出库磅单')};
+// 出库先整单试算，不动任何数据。errs 是签字前必须解决的；big 是整批出清、但实重和账面差得多的批次，要写明原因才结转
+const OUT_TOL=.02;// 演示暂定，和开单页"差异超过 2% 标红"同一个数，待业务确认
+function shipPlan(sh){const bags=shipBags(sh),empty=num(sh.empty),full=num(sh.full),net=cents((full-empty)*2),errs=[];
+ if(!(bags>0))errs.push('袋数');if(!(empty>0&&net>0))errs.push('空车、重车重量（重车要大于空车）');
+ const rows=sh.picks.filter(p=>+p.bags>0).map(p=>{const l=L().find(l=>l.id===p.lot),share=net*p.bags/bags;return l?{l,bags:+p.bags,share,left:l.bags-p.bags,rest:l.jin-share}:null});
+ if(rows.some(r=>!r||r.left<0))errs.push('重新配货（有批次的袋数已经不够）');
+ const ok=!errs.length,neg=ok?rows.filter(r=>r.left>0&&r.rest<=.05):[],big=ok?rows.filter(r=>r.left===0&&Math.abs(r.rest)>r.l.jin*OUT_TOL):[];
+ neg.forEach(r=>errs.push(`${r.l.loc} 的批次对不上：配出 ${r.bags} 袋后还剩 ${r.left} 袋，重量却会变成 ${f1(r.rest)} 斤。请复磅，或者重新配货`));
+ if(big.length&&!sh.why)errs.push('差异原因');if(!sh.wphoto)errs.push('磅单照片');
+ return{bags,net,rows,big,errs}}
+const shipCheck=()=>{const e=shipPlan(S.ship).errs,o=$('#shipErr'),b=$('#scr [data-go="osign"]');if(o)o.textContent=e.length?'还差：'+e.join('；'):'';if(b)b.disabled=!!e.length};
 V.out=()=>{const os=S.orders[S.ent],sh=S.ships.filter(s=>s.ent===S.ent),un=sh.filter(s=>s.st==='transit');
+ const snap1=(s,t)=>`<span class="btn ghost sm fbtn">${t}<input type="file" accept="image/*" aria-label="拍客户签收单" data-accept="${s.id}"></span>`;
  return `${S.msg?`<div class="note k">${esc(S.msg)}</div>`:''}
  ${un.length?`<div class="note">有 ${un.length} 张出库单还没登记验收。销售数量按验收后的结算数量算，不登记就进不了当月的销售数量。</div>`:''}
  <h3>销售指令（可有可无）</h3>${os.map(o=>`<div class="card"><div class="row"><b>${esc(o.cust)}</b>${o.st==='open'?'<span class="chip">待出库</span>':'<span class="chip k">已出库</span>'}</div><p class="mute" style="margin:4px 0">${esc(o.id)} · ${o.items.map(i=>`${i.grade} ${i.bags} 袋`).join('、')}</p>${o.st==='open'?`<button class="btn sm" data-act="ship" data-id="${o.id}">开出库单</button>`:''}</div>`).join('')}
  <button class="btn ghost full" data-act="shipDirect">不走指令，直接开出库单</button>
- <h3>出库单与在途</h3>${sh.length?sh.map(s=>`<div class="card ${s.st==='transit'?'hot':''}"><div class="row"><b>${esc(s.id.slice(-3))} · ${esc(s.cust)}</b>${s.st==='transit'?'<span class="chip w">在途 · 待验收</span>':'<span class="chip k">已验收</span>'}</div>
+ <h3>出库单与在途</h3>${sh.length?sh.map(s=>`<div class="card ${s.st==='transit'?'hot':''}"><div class="row"><b>${esc(s.id.slice(-3))} · ${esc(s.cust)}</b>${s.hold?'<span class="chip r">客户全扣 · 拒收待处理</span>':s.st==='transit'?'<span class="chip w">在途 · 待验收</span>':'<span class="chip k">已验收</span>'}</div>
  <p class="mute" style="margin:4px 0">${s.bags} 袋 · ${esc(s.plate)} ${esc(s.driver)} · ${esc(s.time)} 发出</p>
  <dl class="conf"><dt>出库数量（装车实重）</dt><dd>${f1(s.net)} 斤</dd>${s.st==='transit'?'<dt>结算数量（验收后）</dt><dd>待验收</dd>':`<dt>销售扣重</dt><dd>${f1(s.deduct||0)} 斤</dd><dt>结算数量（验收后）</dt><dd><b>${f1(s.net-(s.deduct||0))} 斤</b></dd>`}</dl>
- ${s.st==='transit'?`<label for="ded-${s.id}">客户验收扣重（斤，没有填 0）</label><input id="ded-${s.id}" inputmode="decimal" value="0"><div class="row" style="margin-top:8px"><span class="btn ghost sm fbtn">拍客户签收单<input type="file" accept="image/*" data-accept="${s.id}"></span><button class="btn sm" data-act="accept" data-id="${s.id}">登记验收</button></div>`:`<p class="mute" style="margin:6px 0 0">${esc(s.accAt||'')} 验收 · ${s.photo?'客户签收单已上传':'无签收单照片'} · 出库数量扣库存，结算数量计销售</p>${s.inv?`<span class="chip k">销售发票 ${esc(s.inv)}</span>`:`<span class="chip w">待开销售发票</span><div class="row" style="margin-top:6px;flex-wrap:nowrap"><input id="sinv-${s.id}" placeholder="开票后回填销售发票号" style="flex:1"><button class="btn sm" data-act="sinv" data-id="${s.id}">保存</button></div>`}`}</div>`).join(''):'<p class="mute">还没有出库单。</p>'}`};
-V.oopen=()=>{const sh=ensureShip();autoWeigh(sh);const bags=shipBags(sh),net=((+sh.full||0)-(+sh.empty||0))*2,std=bags*BAG,diff=std&&net>0?(net/std-1)*100:0;
+ ${s.hold?`<p class="mute" style="margin:6px 0">${esc(s.hold.at)} 标记。货退回厂里还是按零结算，规则待业务确认；确认前不计销售，库存不变。</p><button class="btn ghost sm" data-act="unhold" data-id="${s.id}">撤销标记，重新验收</button>`:s.st==='transit'?`<label for="ded-${s.id}">客户验收扣重（斤，没有填 0）</label><input id="ded-${s.id}" inputmode="decimal" value="0"><div class="row" style="margin-top:8px">${snap1(s,s.photo?'签收单已拍 ✓':'拍客户签收单')}<button class="btn sm" data-act="accept" data-id="${s.id}">登记验收</button></div>`:`<p class="mute" style="margin:6px 0 0">${esc(s.accAt||'')} 验收 · ${s.photo?'客户签收单已上传':'缺客户签收单照片'} · 出库数量扣库存，结算数量计销售</p>${s.photo?'':`<div class="row" style="justify-content:flex-start;margin:6px 0"><span class="chip r">缺客户签收单</span>${snap1(s,'补拍签收单')}</div>`}${s.inv?`<span class="chip k">销售发票 ${esc(s.inv)}</span>`:`<span class="chip w">待开销售发票</span><div class="row" style="margin-top:6px;flex-wrap:nowrap"><input id="sinv-${s.id}" placeholder="开票后回填销售发票号" style="flex:1"><button class="btn sm" data-act="sinv" data-id="${s.id}">保存</button></div>`}`}</div>`).join(''):'<p class="mute">还没有出库单。</p>'}`};
+V.oopen=()=>{const sh=ensureShip();autoWeigh(sh);const pl=shipPlan(sh),bags=pl.bags,net=pl.net,std=bags*BAG,diff=std&&net>0?(net/std-1)*100:0;
  return `${stepsBar('oopen',OFLOW)}<h2>开出库单：一页填完</h2><label for="cust">客户</label><input id="cust" data-s="cust" value="${esc(sh.cust)}"><p class="mute" style="margin:6px 0 0">${sh.order?'销售指令 '+esc(sh.order):'未关联销售指令'}</p>
  <h3>等级和袋数（先进先出自动配货，可改）</h3>${GR.map(g=>{const ls=L().filter(l=>l.grade===g).sort((a,b)=>a.date.localeCompare(b.date)),it=sh.items.find(i=>i.grade===g),tot=stockOf(g);if(!tot)return '';
  return `<div class="card"><div class="gr" style="grid-template-columns:minmax(0,1fr) 6em;margin:0"><span><b>${g}</b> <span class="mute">库存 ${tot} 袋</span></span><input id="need-${g}" data-need="${g}" inputmode="numeric" value="${it.bags}" aria-label="${g}出库袋数"></div>
@@ -558,8 +580,9 @@ V.oopen=()=>{const sh=ensureShip();autoWeigh(sh);const bags=shipBags(sh),net=((+
  <div class="card" style="margin-top:12px"><dl class="conf"><dt>装车实重</dt><dd>${net>0?f1(net/2)+' 公斤（'+f1(net)+' 斤）':'—'}</dd><dt>袋数 × 标准袋重</dt><dd>${bags} × ${BAG} = ${f1(std)} 斤</dd><dt>差异</dt><dd style="color:${Math.abs(diff)>2?'var(--warn)':'inherit'}">${net>0&&std?(diff>=0?'+':'')+diff.toFixed(1)+'%':'—'}</dd></dl></div>
  <label>出库磅单照片</label><div class="row" style="justify-content:flex-start"><span class="btn ghost sm fbtn">拍磅单<input type="file" accept="image/*" capture="environment" data-shipphoto="1"></span><button class="btn ghost sm" data-act="shipSample">用示例照片</button></div><div class="photos">${sh.wphoto?`<img src="${sh.wphoto}" alt="出库磅单照片">`:''}</div><p class="mute">磅单号、空车、重车照着磅单一次录。库存按装车实重扣减。标准袋重为示例。</p>
  <div class="g2"><div><label for="drv">司机</label><input id="drv" data-s="driver" value="${esc(sh.driver)}"></div><div><label for="plt">车牌</label><input id="plt" data-s="plate" value="${esc(sh.plate)}"></div></div>
- <button class="btn full acc" data-go="osign" ${bags>0&&net>0&&sh.wphoto?'':'disabled'}>请司机签字</button>${bags>0&&net>0&&sh.wphoto?'':`<p class="mute">还差：${!(bags>0)?'袋数':!(net>0)?'空车、重车重量':'磅单照片'}</p>`}`};
-V.osign=()=>{const sh=ensureShip();autoWeigh(sh);const net=((+sh.full||0)-(+sh.empty||0))*2;if(!(shipBags(sh)>0&&net>0&&sh.wphoto))return V.oopen();
+ ${pl.big.length?`<div class="note r">${pl.big.map(r=>`${r.l.loc} 整批出清，账面 ${f1(r.l.jin)} 斤，这次分摊实重 ${f1(r.share)} 斤，差 ${f1(Math.abs(r.rest))} 斤`).join('；')}。超过 ${OUT_TOL*100}%（演示暂定），先复磅；重量没错就选原因，差额才会结转成仓储损溢。</div><label for="shipWhy">差异原因</label><select id="shipWhy" data-s="why"><option value="">选择原因</option>${['已复磅，装车重量属实','入库时重量记错','存放期间失水'].map(w=>`<option ${sh.why===w?'selected':''}>${w}</option>`).join('')}</select>`:''}
+ <button class="btn full acc" data-go="osign" ${pl.errs.length?'disabled':''}>请司机签字</button><p class="mute" id="shipErr">${pl.errs.length?'还差：'+esc(pl.errs.join('；')):''}</p>`};
+V.osign=()=>{const sh=ensureShip();autoWeigh(sh);const{net,errs}=shipPlan(sh);if(errs.length)return V.oopen();
  return `${stepsBar('osign',OFLOW)}<h2>司机手写签字</h2><p class="mute">${esc(sh.driver)}（${esc(sh.plate)}）确认装车 ${shipBags(sh)} 袋、${f1(net)} 斤，运往 ${esc(sh.cust)}</p><canvas class="sig" id="sig" aria-label="司机签名区"></canvas>
  <div class="row" style="margin-top:8px"><button class="btn ghost sm" data-act="clear">重签</button><span class="mute">签字后库存扣减，状态变为在途</span></div><button class="btn full acc" data-act="osign">确认签字，生成出库单</button><button class="btn ghost full" data-go="oopen">返回修改</button>`};
 V.odoc=()=>{const s=S.lastShip;if(!s)return `<h2>出库单</h2><p class="mute">先开出库单、请司机签字。</p><button class="btn full" data-act="demoShip">用示例数据生成一张</button>`;const e=ENTS[s.ent];
@@ -574,13 +597,14 @@ V.odoc=()=>{const s=S.lastShip;if(!s)return `<h2>出库单</h2><p class="mute">�
  <div class="qr">${qr(s.id)}<br>扫码查看原始记录（示意）</div></div></div>
  <div class="note">库存已按装车实重扣减，货物状态为"在途"。到货后在"出库"页登记验收、录扣重，销售数量按验收后的结算数量计。</div>
  <div class="row"><button class="btn ghost sm" data-tab="out">去登记验收</button><button class="btn ghost sm" data-go="trace">追溯这张单</button><button class="btn sm" data-tab="wh">看仓库库存</button></div>`};
-function commitShip(sig){const sh=ensureShip(),o=sh.order&&S.orders[S.ent].find(o=>o.id===sh.order),bags=shipBags(sh),net=((+sh.full)-(+sh.empty))*2,id=nid('CK'),picks=[];
- const ord=p=>{const l=L().find(l=>l.id===p.lot);return GR.indexOf(l.grade)+l.date};
- sh.picks.filter(p=>+p.bags>0).sort((a,b)=>ord(a).localeCompare(ord(b))).forEach(p=>{const l=L().find(l=>l.id===p.lot);const share=net*(+p.bags)/bags;picks.push({date:l.date,grade:l.grade,loc:l.loc,bags:+p.bags,jin:share,from:l.from||[],xid:l.xid||null});l.bags-=+p.bags;l.jin-=share;
-  if(l.bags<=0){if(Math.abs(l.jin)>0.05){S.day[S.ent].loss+=l.jin;led(id,l.jin>0?'仓储损耗':'仓储溢余',`${l.date} ${l.grade} 出清，账面余 ${f1(l.jin)} 斤结转`)}l.jin=0}});
- S.lots[S.ent]=L().filter(l=>l.bags>0);S.day[S.ent].out+=net;if(o)o.st='shipped';
+// 单据、库存、流水要么一起更新，要么都不动；试算不过返回 null
+function commitShip(sig){const sh=ensureShip(),{bags,net,rows,big,errs}=shipPlan(sh);if(errs.length)return null;
+ const o=sh.order&&S.orders[S.ent].find(o=>o.id===sh.order),id=nid('CK'),ord=r=>GR.indexOf(r.l.grade)+r.l.date,rs=rows.slice().sort((a,b)=>ord(a).localeCompare(ord(b)));
+ const picks=rs.map(r=>({date:r.l.date,grade:r.l.grade,loc:r.l.loc,bags:r.bags,jin:r.share,from:r.l.from||[],xid:r.l.xid||null}));
+ rs.filter(r=>r.left===0&&Math.abs(r.rest)>.05).forEach(r=>{S.day[S.ent].loss+=r.rest;led(id,r.rest>0?'仓储损耗':'仓储溢余',`${r.l.date} ${r.l.grade} 出清，账面余 ${f1(r.rest)} 斤结转${big.includes(r)?'，差异原因：'+sh.why:''}`)});
+ S.lots[S.ent]=L().map(l=>{const r=rs.find(r=>r.l===l);return r?{...l,bags:r.left,jin:r.left?r.rest:0}:l}).filter(l=>l.bags>0);S.day[S.ent].out+=net;if(o)o.st='shipped';
  const s={id,ent:S.ent,order:o?o.id:'',cust:sh.cust,bags,net,empty:+sh.empty,full:+sh.full,driver:sh.driver,plate:sh.plate,time:hm(),st:'transit',picks,sig,no:+sh.no||0,wphoto:sh.wphoto};S.ships.unshift(s);S.lastShip=s;S.ship=null;S.traceId=id;S.outNo[S.ent]=Math.max(S.outNo[S.ent],(+sh.no||0)+1);
- led(id,'销售出库',`${sh.cust} ${bags} 袋，装车实重 ${f1(net)} 斤，司机已签字`)}
+ led(id,'销售出库',`${sh.cust} ${bags} 袋，装车实重 ${f1(net)} 斤，司机已签字`);return s}
 
 // ---------- 老板 ----------
 function auditOf(){const e=S.ent;if(!S.audit[e]){const pool=mine().filter(payable),ids=[];while(ids.length<3&&pool.length)ids.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0].id);S.audit[e]={ids,res:{}}}return S.audit[e]}
@@ -716,7 +740,7 @@ function stamp(x,W,H,k){const fs=Math.max(14,Math.round(W/28));x.fillStyle='rgba
 function watermark(file,k,cb){const url=URL.createObjectURL(file),img=new Image();img.onload=()=>{const W=Math.min(900,img.width),H=Math.round(img.height*W/img.width),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.drawImage(img,0,0,W,H);stamp(x,W,H,k);URL.revokeObjectURL(url);cb(c.toDataURL('image/jpeg',.8))};img.onerror=()=>URL.revokeObjectURL(url);img.src=url}
 function samplePhoto(k){const W=480,H=360,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,'#6a9560');g.addColorStop(1,'#2f4b33');x.fillStyle=g;x.fillRect(0,0,W,H);x.fillStyle='rgba(255,255,255,.9)';x.font='bold 34px sans-serif';x.textAlign='center';x.fillText(k+'（示例照片）',W/2,H/2);stamp(x,W,H,k);return c.toDataURL('image/jpeg',.8)}
 function addPhoto(k,url){if(k==='手印'){if(S.pending)S.pending.thumb=url}else if(S.draft)S.draft.photos=S.draft.photos.filter(p=>p.k!==k).concat({k,url});render()}
-function flash(t){const n=document.createElement('div');n.className='note r';n.textContent=t;$('#scr').prepend(n);$('#scr').scrollTop=0}
+function flash(t){const n=document.createElement('div');n.className='note r flash';n.setAttribute('role','alert');n.textContent=t;$('#scr').querySelectorAll('.flash').forEach(x=>x.remove());$('#scr').prepend(n);$('#scr').scrollTop=0}
 
 document.addEventListener('click',ev=>{const el=ev.target.closest('button,[data-act]');if(!el||el.disabled)return;const ds=el.dataset;
  if(ds.ent){S.ent=ds.ent;S.draft=null;S.pending=null;S.ship=null;if(S.last&&S.last.ent!==ds.ent)S.last=null;if(S.lastShip&&S.lastShip.ent!==ds.ent)S.lastShip=null;if(['settle','sign','osign'].includes(S.view))S.view=ROLE[S.view]==='buy'?'home':'out';render();return}
@@ -763,14 +787,18 @@ document.addEventListener('click',ev=>{const el=ev.target.closest('button,[data-
  if(a==='paid'||a==='payDemo'){const b=S.batches.find(b=>b.id===ds.id);let v=b.amt;if(a==='paid'){v=+$(`#ramt-${b.id}`).value;if(!b.rcpt){flash('先拍或上传银行回单。');return}if(!(v>0)){flash('先照回单录金额。');return}}
   payBatch(b,cents(v));S.msg=mism(b)?`第 ${b.n} 批已登记付款，但回单金额 ¥ ${f2(b.ramt)} 和批次合计 ¥ ${f2(b.amt)} 不一致，已标"金额不符"。`:`${sel(b.seller).name} 当天第 ${b.n} 个付款批次已转账 ¥ ${f2(b.amt)}，回单金额核对一致。`;render();return}
  if(a==='fixAmt'){const b=S.batches.find(b=>b.id===ds.id),v=+$(`#fix-${b.id}`).value;if(!(v>0))return;b.ramt=cents(v);S.msg=mism(b)?'回单金额和批次合计仍然不一致。':'回单金额已更正，核对一致。';render();return}
- if(a==='recv'){const x=S.transfers.find(x=>x.id===ds.id);recvTransfer(x,STAFF.wh);S.msg=`交接单 ${x.id.slice(-3)} 已签收：${x.from} → ${x.to}，计入库存。`;render();return}
+ if(a==='recv'){const x=S.transfers.find(x=>x.id===ds.id);if(!x||x.st!=='transit')return;const bad=x.item==='干果'?gradeErr(x.grades):'';if(bad){flash('交接单的数不对，先退回选果区更正：'+bad);return}recvTransfer(x,STAFF.wh);S.msg=`交接单 ${x.id.slice(-3)} 已签收：${x.from} → ${x.to}，计入库存。`;render();return}
  if(a==='recvAll'){const xs=pend(x=>x.kiln===ds.k);let opened=false;xs.forEach(x=>{if(recvTransfer(x,STAFF.kiln))opened=true});S.msg=`${ds.k}烤房 ${xs.length} 张交接单已全部签收，共 ${f1(xs.reduce((s,x)=>s+x.jin,0))} 斤，计入投料（签收即领料）${opened?'；这是第一张交接单，已自动开炉':''}。`;render();return}
  if(a==='clearStore'){if(pend(x=>x.to==='青果库').length){flash('还有送往青果库的交接单没签收，先签收再清空。');return}const res=storeSum();if(res>300){flash(`账面还有 ${f1(res)} 斤，超过阈值（演示设 300 斤），不能直接结转。先把堆场的货领进烤房；实物确实没有了的，盘点后走库存调整单，由经理审批。`);return}storeItems().forEach(i=>{S.moved[i.x.id]=(S.moved[i.x.id]||0)+i.left});S.gloss[S.ent]+=res;const id=nid('QK');led(id,'青果仓储损耗',`青果库已清空，账面余 ${f1(res)} 斤结转（过夜失水等）`);S.msg=`青果库已清空：账面余数 ${f1(res)} 斤结转为青果仓储损耗，已记入库存流水。`;render();return}
  if(a==='ship'){newShip(S.orders[S.ent].find(o=>o.id===ds.id));go('oopen');return}
  if(a==='shipDirect'){newShip(null);go('oopen');return}
- if(a==='osign'){if(!ink.length){$('#sig').style.borderColor='var(--warn)';return}commitShip($('#sig').toDataURL('image/png'));go('odoc');return}
- if(a==='demoShip'){const sh=ensureShip();demoShipFill(sh);if(!(shipBags(sh)>0)){go('out');return}commitShip(null);render();return}
- if(a==='accept'){const s=S.ships.find(s=>s.id===ds.id);s.deduct=Math.max(0,+$(`#ded-${ds.id}`).value||0);s.st='accepted';s.accAt=hm();led(s.id,'到货验收',`${s.cust} 出库 ${f1(s.net)} 斤，${s.deduct?'扣重 '+f1(s.deduct)+' 斤':'全收'}，结算 ${f1(s.net-s.deduct)} 斤`);S.msg=`出库单 ${s.id.slice(-3)} 已登记验收：出库数量 ${f1(s.net)} 斤，结算数量 ${f1(s.net-s.deduct)} 斤，计入今天的销售数量。`;render();return}
+ if(a==='osign'){if(!ink.length){$('#sig').style.borderColor='var(--warn)';return}if(!commitShip($('#sig').toDataURL('image/png'))){flash('出库单还有没填对的地方，返回修改后再签字。');return}go('odoc');return}
+ if(a==='demoShip'){const sh=ensureShip();demoShipFill(sh);if(!commitShip(null)){go('out');return}render();return}
+ if(a==='unhold'){const s=S.ships.find(s=>s.id===ds.id);if(!s)return;s.hold=null;S.msg='已撤销"拒收待处理"，可以重新登记验收。';render();return}
+ if(a==='accept'){const s=S.ships.find(s=>s.id===ds.id);if(!s||s.st!=='transit')return;const v=num($(`#ded-${ds.id}`).value);
+  if(!(v>=0&&v<=s.net)){flash(`扣重要填 0 到 ${f1(s.net)} 之间的数字（斤），没有扣重就填 0。这张单还没有验收，仍然在途。`);return}
+  if(v===s.net){s.hold={at:hm()};S.msg=`出库单 ${s.id.slice(-3)} 客户全扣，标为"拒收待处理"：没有登记验收，不计销售，也没有自动退回库存。`;render();return}
+  s.deduct=v;s.st='accepted';s.accAt=hm();led(s.id,'到货验收',`${s.cust} 出库 ${f1(s.net)} 斤，${s.deduct?'扣重 '+f1(s.deduct)+' 斤':'全收'}，结算 ${f1(s.net-s.deduct)} 斤`);S.msg=`出库单 ${s.id.slice(-3)} 已登记验收：出库数量 ${f1(s.net)} 斤，结算数量 ${f1(s.net-s.deduct)} 斤，计入今天的销售数量。`;render();return}
  if(a==='repPt'){showPt(el);return}
  if(a==='repM'){S.rep={...S.rep,m:ds.k,d:null,k:null};render();return}
  if(a==='repB'){S.rep={...S.rep,basis:ds.k,k:null};render();return}
@@ -788,10 +816,12 @@ document.addEventListener('click',ev=>{const el=ev.target.closest('button,[data-
  if(a==='seal'){const xs=pend(x=>x.kiln===k.k);if(!xs.length&&kilnLoad(k)<=0){flash('这一炉还没有投料。');return}xs.forEach(x=>recvTransfer(x,STAFF.kiln));k.st='bake';k.day=1;S.msg=`${xs.length?`已签收 ${xs.length} 张交接单（${f1(xs.reduce((s,x)=>s+x.jin,0))} 斤），`:''}${k.k}已封炉，投料 ${f1(kilnLoad(k))} 斤，来源 ${k.src.length} 笔。`;render();return}
  if(a==='out'){k.st='wait';k.out=md;k.graded=false;S.msg=`${k.k}已出炉，进入"待选干果"。`;render();return}
  if(a==='rework'){k.st='bake';k.day=4;k.rw++;S.msg=`${k.k}干度不合格，返烤第 ${k.rw} 次。`;render();return}
- if(a==='lot'){const w=ks.map((k,i)=>({k,i})).filter(x=>x.k.st==='wait'),picked=w.filter(x=>$(`#g-${x.i}`)?.checked);if(!picked.length){flash('至少勾选一个来源烤房。');return}
-  const grades=[...GR,'杂质'].map((g,i)=>({grade:g,jin:+$(`#w-${i}`).value||0,bags:+$(`#b-${i}`).value||0}));const bad=grades.find(g=>g.grade!=='杂质'&&g.jin>0&&!(g.bags>0));if(bad){flash(`${bad.grade}有重量没有袋数，补上袋数再提交。`);return}
-  picked.forEach(x=>{x.k.graded=true;if($(`#d-${x.i}`)?.checked)x.k.st='done'});const x=mkTransfer({from:'选果区',to:'干果仓库',item:'干果',grades,origin:picked.map(x=>snap(x.k)),sender:STAFF.grade});
-  S.msg=`选果已提交，交接单 ${x.id.slice(-3)}：选果区 → 干果仓库（来源 ${picked.map(x=>x.k.k).join('、')}），等仓管签收后计入库存。`;render();return}
+ if(a==='gradeReset'){S.gf[S.ent]={...gf(),val:{}};render();return}
+ if(a==='lot'){const F=gf(),picked=waiting().filter(k=>!F.off.includes(k.k));if(!picked.length){flash('至少勾选一个来源烤房。');return}
+  const grades=[...GR,'杂质'].map((g,i)=>({grade:g,jin:num($(`#w-${i}`).value),bags:int($(`#b-${i}`).value),est:F.val['w'+i]===undefined}));const bad=gradeErr(grades);if(bad){flash(bad);return}
+  const tot=picked.reduce((a,k)=>a+kilnLoad(k),0);
+  picked.forEach(k=>{k.graded=true;k.got=Object.fromEntries(grades.map(g=>[g.grade,((k.got||{})[g.grade]||0)+g.jin*kilnLoad(k)/tot]));if(!F.part.includes(k.k))k.st='done'});const x=mkTransfer({from:'选果区',to:'干果仓库',item:'干果',grades,origin:picked.map(snap),sender:STAFF.grade});S.gf[S.ent]=null;
+  S.msg=`选果已提交，交接单 ${x.id.slice(-3)}：选果区 → 干果仓库（来源 ${picked.map(k=>k.k).join('、')}），等仓管签收后计入库存。`;render();return}
  if(a==='clearpt'){const wk=ks.filter(k=>k.st==='wait'),ng=wk.filter(k=>!k.graded);if(ng.length){flash(`${ng.map(k=>k.k).join('、')}还没提交过选果，先提交再确认清空。`);return}
   wk.forEach(k=>{k.st='done'});const dry=S.transfers.filter(x=>x.ent===S.ent&&x.item==='干果').reduce((a,x)=>a+sellable(x).reduce((s,g)=>s+g.jin,0),0),green=ks.filter(k=>k.st==='done').reduce((a,k)=>a+kilnLoad(k),0);
   if(!(dry>0&&green>0)){flash('这一段还没有选果记录，先提交选果。');return}S.cleared[S.ent]={r:dry/green,u:green/dry,dry,green};render();return}
@@ -799,18 +829,20 @@ document.addEventListener('click',ev=>{const el=ev.target.closest('button,[data-
 const keep=(id,pos)=>{const i=document.getElementById(id);if(i){i.focus();try{i.setSelectionRange(pos,pos)}catch(e){}}};
 document.addEventListener('input',ev=>{const t=ev.target,ds=t.dataset,pos=t.selectionStart;
  if(ds.f&&S.draft){if(t.type==='checkbox'){S.draft[ds.f]=t.checked;render();return}if(t.tagName==='SELECT')return;S.draft[ds.f]=t.value;if(ds.f==='no')S.draft.noTouched=true;if(['q','no','gross','tare','deduct','jin2'].includes(ds.f)){render();keep(t.id,pos)}return}
- if(ds.s&&S.ship){S.ship[ds.s]=t.value;if(['empty','full'].includes(ds.s)){S.ship.auto=false;render();keep(t.id,pos)}return}
- if(ds.need&&S.ship){const sh=S.ship,g=ds.need,v=Math.max(0,Math.min(stockOf(g),Math.floor(+t.value||0)));sh.items.find(i=>i.grade===g).bags=v;sh.picks=sh.picks.filter(p=>L().find(l=>l.id===p.lot).grade!==g).concat(alloc(g,v));render();keep(t.id,pos);return}
- if(ds.pk&&S.ship){const sh=S.ship,l=L().find(l=>l.id===ds.pk),v=Math.max(0,Math.min(l.bags,Math.floor(+t.value||0))),p=sh.picks.find(p=>p.lot===ds.pk);if(p)p.bags=v;else sh.picks.push({lot:ds.pk,bags:v});
+ if(ds.gr){const F=gf();S.gf[S.ent]={...F,val:{...F.val,[ds.gr]:t.value}};render();keep(t.id,pos);return}
+ if(ds.s&&S.ship){S.ship[ds.s]=t.value;if(['empty','full'].includes(ds.s)){S.ship.auto=false;S.ship.why='';render();keep(t.id,pos)}else shipCheck();return}
+ if(ds.need&&S.ship){const sh=S.ship,g=ds.need,v=Math.max(0,Math.min(stockOf(g),Math.floor(+t.value||0)));sh.items.find(i=>i.grade===g).bags=v;sh.why='';sh.picks=sh.picks.filter(p=>L().find(l=>l.id===p.lot)?.grade!==g).concat(alloc(g,v));render();keep(t.id,pos);return}
+ if(ds.pk&&S.ship){S.ship.why='';const sh=S.ship,l=L().find(l=>l.id===ds.pk),v=Math.max(0,Math.min(l.bags,Math.floor(+t.value||0))),p=sh.picks.find(p=>p.lot===ds.pk);if(p)p.bags=v;else sh.picks.push({lot:ds.pk,bags:v});
   sh.items.find(i=>i.grade===l.grade).bags=sh.picks.filter(p=>L().find(x=>x.id===p.lot).grade===l.grade).reduce((a,p)=>a+p.bags,0);render();keep(t.id,pos)}});
 document.addEventListener('pointerover',ev=>{if(ev.pointerType==='mouse'&&ev.target.classList&&ev.target.classList.contains('hit'))showPt(ev.target)});
-document.addEventListener('change',ev=>{const t=ev.target;if(t.dataset.rep){const v=t.value;if(t.dataset.rep==='d')S.rep={...S.rep,d:v>=iso(FIRST)&&v<=iso(TODAY)?v:null};else S.rep={...S.rep,k:v};render();return}
+const flip=(xs,v,on)=>on?xs.filter(x=>x!==v):[...new Set([...xs,v])];
+document.addEventListener('change',ev=>{const t=ev.target;if(t.dataset.src||t.dataset.fin){const F=gf();S.gf[S.ent]=t.dataset.src?{...F,off:flip(F.off,t.dataset.src,t.checked)}:{...F,part:flip(F.part,t.dataset.fin,t.checked)};const id=t.id;render();keep(id);return}if(t.dataset.rep){const v=t.value;if(t.dataset.rep==='d')S.rep={...S.rep,d:v>=iso(FIRST)&&v<=iso(TODAY)?v:null};else S.rep={...S.rep,k:v};render();return}
  if(t.dataset.f&&S.draft&&t.tagName==='SELECT'){S.draft[t.dataset.f]=t.value;render();return}
  if(t.dataset.photo&&t.files[0]){const k=t.dataset.photo;watermark(t.files[0],k,url=>addPhoto(k,url));return}
  if(t.dataset.trace){S.traceId=t.value;render();return}
  if(t.dataset.rcpt&&t.files[0]){S.batches.find(b=>b.id===t.dataset.rcpt).rcpt=true;t.closest('.fbtn').firstChild.textContent='回单已拍 ✓';return}
  if(t.dataset.shipphoto&&t.files[0]&&S.ship){watermark(t.files[0],'出库磅单',url=>{if(S.ship){S.ship.wphoto=url;render()}});return}
- if(t.dataset.accept&&t.files[0]){const s=S.ships.find(s=>s.id===t.dataset.accept);s.photo=true;t.closest('.fbtn').firstChild.textContent='签收单已拍 ✓'}});
+ if(t.dataset.accept&&t.files[0]){const s=S.ships.find(s=>s.id===t.dataset.accept);s.photo=true;if(s.st==='transit')t.closest('.fbtn').firstChild.textContent='签收单已拍 ✓';else render()}});
 // 初始数据：一辆已登记到场、还在等磅单的车
 {const d=newDraft();pickSeller(d,2);d.photos.push({k:'车货',url:samplePhoto('车货')});d.arrived=true;d.at='21:15';S.onsite.push(d)}
 render();
