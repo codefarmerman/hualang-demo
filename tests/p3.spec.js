@@ -51,6 +51,18 @@ test.describe('D14 图片读不出来', () => {
     await expect(img).toBeVisible();
     expect(await img.evaluate(e => e.naturalWidth)).toBe(900);
   });
+  test('手机竖拍（带旋转标记）的照片按正的方向保存', async ({ page }) => {
+    await h.open(page);
+    await pick(page);
+    const url = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 400; c.height = 200; c.getContext('2d').fillRect(0, 0, 400, 200); return c.toDataURL('image/jpeg', 0.8); });
+    const jpg = Buffer.from(url.split(',')[1], 'base64');
+    // APP1：Exif 方向 = 6，显示时要转 90 度
+    const exif = Buffer.from('ffe1002245786966000049492a0008000000010012010300010000000600000000000000', 'hex');
+    await page.locator('input[data-photo="车货"]').setInputFiles({ name: 'rot.jpg', mimeType: 'image/jpeg', buffer: Buffer.concat([jpg.subarray(0, 2), exif, jpg.subarray(2)]) });
+    const img = page.locator('#scr img[alt="车货照片"]');
+    await expect(img).toBeVisible();
+    expect(await img.evaluate(e => [e.naturalWidth, e.naturalHeight])).toEqual([200, 400]);
+  });
 });
 
 test.describe('D17 可访问性', () => {

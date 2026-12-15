@@ -668,7 +668,7 @@ V.odoc=()=>{const s=S.lastShip;if(!s)return `<h2>出库单</h2><p class="mute">�
  <tr><th>合计</th><td colspan="5" style="text-align:left">${s.bags} 袋 · 装车实重 ${f1(s.net)} 斤（袋数 × 标准袋重 ${f1(s.bags*BAG)} 斤）· 项目：初加工</td></tr></table>
  <div class="sg"><div>仓管<div class="hand">李建国</div></div><div>司机签收${s.sig?`<img src="${s.sig}" alt="司机签名">`:s.demo?'<div class="flag" style="font-size:13px;margin:6px 0">模拟签字（预览）</div>':'<div class="hand">'+esc(s.driver)+'</div>'}${s.d} ${s.time}</div><div style="flex:1.2"></div></div>
  <div class="qr">${qr(s.id)}<br>扫码查看原始记录（示意）</div></div></div>
- <div class="note">库存已按装车实重扣减，货物状态为"在途"。到货后在"出库"页登记验收、录扣重，销售数量按验收后的结算数量计。</div>
+ <div class="note">${S.pv?'这是预览，当前库存没有变动。正式开单签字以后：':''}库存已按装车实重扣减，货物状态为"在途"。到货后在"出库"页登记验收、录扣重，销售数量按验收后的结算数量计。</div>
  <div class="row"><button class="btn ghost sm" data-tab="out">去登记验收</button><button class="btn ghost sm" data-go="trace">追溯这张单</button><button class="btn sm" data-tab="wh">看仓库库存</button></div>`};
 // 单据、库存、流水要么一起更新，要么都不动；试算不过返回 null
 function commitShip(sig){const sh=ensureShip(),{bags,net,rows,big,errs}=shipPlan(sh);if(errs.length)return null;
