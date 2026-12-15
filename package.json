@@ -1,0 +1,12 @@
+{
+  "name": "hualang-demo-tests",
+  "private": true,
+  "description": "只用于回归测试；演示页本身是根目录的 index.html，不需要构建",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "axe-core": "^4.14.1"
+  }
+}
