@@ -5,7 +5,7 @@ const { expect, act, scr, tab, setVal } = h;
 
 test('D04 提交核准以后账面变了，核准时拦下，要求重新过磅', async ({ page }) => {
   await h.open(page);
-  await tab(page, 'prod');
+  await tab(page, 'gwh');
   await setVal(page, '#reqJin', 3100);
   await act(page, 'req').click();
   await page.locator('#reqWhy').selectOption({ index: 1 });
@@ -14,8 +14,9 @@ test('D04 提交核准以后账面变了，核准时拦下，要求重新过磅'
   await act(page, 'req').click();
   await act(page, 'reqOk').click();
   await expect(page.locator('#scr [role="alert"]')).toContainText('账面');
-  await expect(scr(page)).toContainText('待经理核准');
+  await expect(scr(page)).toContainText('待厂长核准');
   expect((await h.stock(page)).green).toBe(0);
+  await tab(page, 'gwh');
   await expect(scr(page)).not.toContainText('青果仓储溢余');
 });
 

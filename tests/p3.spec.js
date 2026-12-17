@@ -76,7 +76,7 @@ test.describe('D17 可访问性', () => {
         const v = await page.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] })).violations.map(x => `${x.id}: ${x.nodes.slice(0, 3).map(n => n.html.slice(0, 120) + ' ' + (n.any[0]?.message || '').slice(0, 120)).join(' | ')}`));
         expect.soft(v, name).toEqual([]);
       };
-      for (const k of ['buy', 'price', 'prod', 'wh', 'out', 'pay', 'boss']) { await tab(page, k); await scan(k); }
+      for (const k of ['buy', 'price', 'gwh', 'prod', 'wh', 'out', 'pay', 'boss']) { await tab(page, k); await scan(k); }
       await act(page, 'repM', '[data-k="month"]').click(); await scan('月报');
       await tab(page, 'buy'); await act(page, 'new').click(); await scan('到场');
       await h.openWeigh(page, '符明'); await scan('称重');
@@ -86,6 +86,12 @@ test.describe('D17 可访问性', () => {
       await page.locator('#scr [data-go="osign"]').click(); await scan('司机签字');
       await h.route(page, 'close'); await scan('收工');
       await h.route(page, 'odoc'); await scan('预览出库单');
+      await h.route(page, 'login'); await scan('账号');
+      await act(page, 'login', '[data-k="boss"]').click(); await scan('厂长登录后');
+      await h.route(page, 'mysign'); await scan('我的签名');
+      await h.route(page, 'fsign'); await scan('厂长签字');
+      await h.route(page, 'print'); await scan('财务打印');
+      await act(page, 'prAll').click(); await act(page, 'prView').click(); await scan('打印预览');
     });
   }
   test('只用键盘选人后，焦点到下一个控件，能接着拍照登记', async ({ page, browserName }) => {
