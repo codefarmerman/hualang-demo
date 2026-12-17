@@ -74,7 +74,7 @@ test.describe('正常流程', () => {
     const errs = await h.open(page);
     for (const e of ['S1', 'S2']) {
       await page.locator(`#ent [data-ent="${e}"]`).click();
-      for (const v of ['home', 'pick', 'settle', 'sign', 'price', 'doc', 'pay', 'close', 'prod', 'wh', 'trace', 'oopen', 'osign', 'odoc', 'out', 'boss']) {
+      for (const v of ['home', 'pick', 'settle', 'sign', 'price', 'doc', 'pay', 'close', 'prod', 'wh', 'trace', 'oopen', 'osign', 'odoc', 'out', 'login', 'mysign', 'fsign', 'print', 'boss']) {
         if (v === 'home') await tab(page, 'buy'); else await h.route(page, v);
         const o = await page.evaluate(() => { const s = document.querySelector('#scr'); return [s.scrollWidth - s.clientWidth, document.documentElement.scrollWidth - innerWidth]; });
         expect(Math.max(...o), `${e} ${v}`).toBeLessThanOrEqual(0);

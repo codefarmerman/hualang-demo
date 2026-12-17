@@ -86,6 +86,12 @@ test.describe('D17 可访问性', () => {
       await page.locator('#scr [data-go="osign"]').click(); await scan('司机签字');
       await h.route(page, 'close'); await scan('收工');
       await h.route(page, 'odoc'); await scan('预览出库单');
+      await h.route(page, 'login'); await scan('账号');
+      await act(page, 'login', '[data-k="boss"]').click(); await scan('厂长登录后');
+      await h.route(page, 'mysign'); await scan('我的签名');
+      await h.route(page, 'fsign'); await scan('厂长签字');
+      await h.route(page, 'print'); await scan('财务打印');
+      await act(page, 'prAll').click(); await act(page, 'prView').click(); await scan('打印预览');
     });
   }
   test('只用键盘选人后，焦点到下一个控件，能接着拍照登记', async ({ page, browserName }) => {

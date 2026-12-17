@@ -31,7 +31,7 @@ test.describe('D04 青果库领料', () => {
     expect(s.green).toBe(0);
     await expect(scr(page)).toContainText('青果仓储溢余');
   });
-  test('大额超领不静默入账：填原因、经理核准后才发出，记下账面数和差额', async ({ page }) => {
+  test('大额超领不静默入账：填原因、厂长核准后才发出，记下账面数和差额', async ({ page }) => {
     await h.open(page);
     await req(page, 10000, '5号');
     await expect(page.locator('#reqWhy')).toBeVisible();
@@ -42,9 +42,9 @@ test.describe('D04 青果库领料', () => {
     await act(page, 'reqAsk').click();
     expect((await h.stock(page)).green).toBe(2696.6);
     await tab(page, 'prod');
-    await expect(scr(page)).toContainText('待经理核准');
+    await expect(scr(page)).toContainText('待厂长核准');
     await act(page, 'reqNo').click();
-    await expect(scr(page)).not.toContainText('待经理核准');
+    await expect(scr(page)).not.toContainText('待厂长核准');
     await req(page, 10000, '5号');
     await page.locator('#reqWhy').selectOption({ index: 1 });
     await act(page, 'reqAsk').click();
