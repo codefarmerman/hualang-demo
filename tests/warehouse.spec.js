@@ -18,6 +18,8 @@ test('目录和标签：青果仓库在生产前，干果仓库在生产后', as
   expect(vs.indexOf('prod')).toBeLessThan(vs.indexOf('wh'));
   const ts = await page.locator('#tabs button').evaluateAll(xs => xs.map(x => x.dataset.tab));
   expect(ts.slice(0, 5)).toEqual(['buy', 'price', 'gwh', 'prod', 'wh']);
+  // 老板先签字，财务再打印
+  expect(ts.slice(5)).toEqual(['pay', 'boss', 'print']);
   expect(ts).not.toContain('out');
   await route(page, 'gwh');
   await expect(scr(page).locator('h2')).toHaveText('青果仓库');

@@ -403,7 +403,7 @@ const ROUTE=[['先看：账号和签名',[['账号登录：各看各的页面','
  ['存：干果仓库（生产后）',[['入库：仓管签收','wh'],['出库 ① 开出库单','oopen'],['出库 ② 司机签字','osign'],['销售出库单','odoc'],['出库后：到货验收与开票','out'],['库存','wst'],['追溯','trace']]],
  ['签和印：厂长、财务',[['厂长签字：一次签完','fsign'],['财务打印附件','print']]],
  ['看：老板',[['老板看板：日报、月报、年报','boss']]]];
-const TABS=[['buy','收购','home'],['price','定价','price'],['gwh','青果仓','gwh'],['prod','生产','prod'],['wh','干果仓','wh'],['pay','出纳','pay'],['print','财务','print'],['boss','老板','boss']];
+const TABS=[['buy','收购','home'],['price','定价','price'],['gwh','青果仓','gwh'],['prod','生产','prod'],['wh','干果仓','wh'],['pay','出纳','pay'],['boss','老板','boss'],['print','财务','print']];
 const ROLE={home:'buy',close:'buy',pick:'buy',settle:'buy',price:'price',sign:'buy',doc:'buy',pay:'pay',gwh:'gwh',gout:'gwh',gst:'gwh',prod:'prod',wh:'wh',wst:'wh',trace:'wh',out:'wh',oopen:'wh',osign:'wh',odoc:'wh',boss:'boss',fsign:'boss',print:'print',pview:'print'};
 // 账号权限：页面默认按底部标签分；VIEW_OK、ACT_OK 是同一个标签里还要再分岗位的。没登录账号（全部岗位）不限制
 const OPEN_VIEWS=['login','mysign','deny','doc','odoc','pview'],VIEW_OK={close:['scale','cash'],wh:['wh','boss'],wst:['wh','boss'],out:['wh','sale','acct','boss'],trace:['wh','boss','acct'],oopen:['wh'],osign:['wh'],fsign:['boss']};
