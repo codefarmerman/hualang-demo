@@ -2,10 +2,10 @@ const { test } = require('@playwright/test');
 const h = require('./helpers');
 const { expect, act, scr, tab, setVal, route } = h;
 
-// 先仓库后生产：青果都先到青果仓库，仓管选"入青果仓库"或"直发生产"；烤完选好的干果进干果仓库
+// 先仓库后生产。两个仓库一样，都分入库、出库、库存三块；青果仓库多一个"入库并转生产"，一点就把入库和出库一起办完
 const login = async (page, k) => { await page.locator('#who [data-go="login"]').click(); await act(page, 'login', `[data-k="${k}"]`).click(); };
 const car = (page, name) => page.locator('#scr .card.hot', { hasText: name }).filter({ has: page.locator('[data-act="gin"]') });
-const balanced = page => expect(scr(page)).toContainText('✓ 与逐车结存合计一致');
+const balanced = async page => { await tab(page, 'gst'); await expect(scr(page)).toContainText('✓ 与逐车结存合计一致'); };
 // 符明来一车 1,000 斤
 const fresh = async page => { await h.weigh(page, '符明', { gross: 1710, tare: 1210 }); await tab(page, 'gwh'); };
 const kiln = (page, k) => page.locator('#scr .kiln .card', { hasText: k });
@@ -18,18 +18,81 @@ test('目录和标签：青果仓库在生产前，干果仓库在生产后', as
   expect(vs.indexOf('prod')).toBeLessThan(vs.indexOf('wh'));
   const ts = await page.locator('#tabs button').evaluateAll(xs => xs.map(x => x.dataset.tab));
   expect(ts.slice(0, 5)).toEqual(['buy', 'price', 'gwh', 'prod', 'wh']);
+  expect(ts).not.toContain('out');
   await route(page, 'gwh');
   await expect(scr(page).locator('h2')).toHaveText('青果仓库');
   await route(page, 'wh');
   await expect(scr(page).locator('h2')).toHaveText('干果仓库');
 });
+test('两个仓库布局一样：都是入库、出库、库存，点开各是各的', async ({ page }) => {
+  await h.open(page);
+  for (const [t, vs, h2] of [['gwh', ['gwh', 'gout', 'gst'], '青果仓库'], ['wh', ['wh', 'out', 'wst'], '干果仓库']]) {
+    await tab(page, t);
+    const seg = page.locator('#scr .seg.wseg button');
+    expect(await seg.evaluateAll(xs => xs.map(x => x.dataset.go))).toEqual(vs);
+    expect((await seg.allInnerTexts()).map(x => x.replace(/\d+/g, '').trim())).toEqual(['入库', '出库', '库存']);
+    for (const v of vs) {
+      await tab(page, v);
+      await expect(scr(page).locator('h2').first()).toHaveText(h2);
+      await expect(page.locator(`#scr .wseg [data-go="${v}"]`)).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator(`#tabs [data-tab="${t}"]`)).toHaveAttribute('aria-current', 'true');
+    }
+  }
+});
+test('烤房默认选正在装料的；点一下入库和出库都办完', async ({ page }) => {
+  await h.open(page);
+  await tab(page, 'prod');
+  // 2号封炉以后只剩空闲的 5号，送进第一车后它就是装料中的那个
+  await act(page, 'seal').click();
+  await fresh(page);
+  await act(page, 'gdir').last().click();
+  await tab(page, 'prod');
+  await act(page, 'recvAll', '[data-k="5号"]').click();
+  await tab(page, 'gwh');
+  await expect(page.locator('#scr .card.hot select option').first()).toContainText('装料中');
+  await tab(page, 'gout');
+  await expect(page.locator('#reqK option').first()).toContainText('5号');
+  await expect(page.locator('#scr li', { hasText: '符明 → 5号烤房' })).toContainText('1,000 斤');
+});
+test('销售、会计从干果仓进去就是出库，看不到入库和库存；厂长能看不能代办', async ({ page }) => {
+  await h.open(page);
+  for (const k of ['sale', 'acct']) {
+    await login(page, k);
+    await page.locator('#tabs [data-tab="wh"]').click();
+    await expect(scr(page)).toContainText('登记验收');
+    await expect(scr(page)).not.toContainText('干果成品');
+    expect(await page.locator('#scr .wseg button').evaluateAll(xs => xs.map(x => x.dataset.go))).toEqual(['out']);
+  }
+  await login(page, 'boss');
+  await tab(page, 'out');
+  await act(page, 'ship').first().click();
+  await expect(page.locator('#scr [role="alert"]')).toContainText('李建国');
+});
+test('标签上的数字只算仓库自己要办的：转生产后等班长签收的，算在生产那里', async ({ page }) => {
+  await h.open(page);
+  const n = k => page.locator(`#tabs [data-tab="${k}"] i`);
+  await expect(n('gwh')).toHaveText('1');
+  await expect(n('prod')).toHaveText('1');
+  await tab(page, 'gwh');
+  await act(page, 'gdir').click();
+  await expect(n('gwh')).toHaveCount(0);
+  await expect(n('prod')).toHaveText('2');
+});
+test('全站不再出现旧叫法', async ({ page }) => {
+  await h.open(page);
+  const vs = await page.locator('#route [data-route]').evaluateAll(xs => xs.map(x => x.dataset.route));
+  for (const v of vs) {
+    await route(page, v);
+    expect((await page.locator('body').innerText()).match(/直发|领料|领空|交接单/), v).toBeNull();
+  }
+});
 test('两个仓库各管各的：干果页没有青果数，青果页没有干果数', async ({ page }) => {
   await h.open(page);
-  await tab(page, 'gwh');
+  await tab(page, 'gst');
   expect(await h.kpi(page, '青果仓库（斤）')).toBe(2696.6);
   await expect(scr(page)).not.toContainText('干果成品');
   await expect(scr(page).locator('table', { hasText: '剩余' }).locator('tbody tr')).toHaveCount(2);
-  await tab(page, 'wh');
+  await tab(page, 'wst');
   expect(await h.kpi(page, '干果成品（斤）')).toBe(8485);
   await expect(scr(page)).not.toContainText('青果');
 });
@@ -42,7 +105,7 @@ test('称重页不选去向；提交后整车等仓管确认，确认前不算�
   await expect(car(page, '符明')).toContainText('1,000 斤');
   expect((await h.stock(page)).green).toBe(2696.6);
 });
-test('入青果仓库：库存增加整车结算重量，收发存平', async ({ page }) => {
+test('入库：库存增加整车结算重量，收发存平', async ({ page }) => {
   await h.open(page);
   await fresh(page);
   await car(page, '符明').locator('[data-act="gin"]').click();
@@ -50,7 +113,7 @@ test('入青果仓库：库存增加整车结算重量，收发存平', async ({
   await expect(car(page, '符明')).toHaveCount(0);
   await balanced(page);
 });
-test('直发生产：同时记入库和领用，库存不变；班长签收后进炉，追到这辆车', async ({ page }) => {
+test('入库并转生产：同时记入库和出库，库存不变；班长签收后进炉，追到这辆车', async ({ page }) => {
   await h.open(page);
   await fresh(page);
   await car(page, '符明').locator('select').selectOption('5号');
@@ -66,10 +129,11 @@ test('直发生产：同时记入库和领用，库存不变；班长签收后�
   await tab(page, 'gwh');
   await balanced(page);
 });
-test('直发的车不参与先进先出：领料只用还在仓库里的车', async ({ page }) => {
+test('转生产的车不参与先进先出：过磅出库只用还在仓库里的车', async ({ page }) => {
   await h.open(page);
   await fresh(page);
   await car(page, '符明').locator('[data-act="gdir"]').click();
+  await tab(page, 'gout');
   await setVal(page, '#reqJin', '2696.6');
   await page.locator('#reqK').selectOption('5号');
   await act(page, 'req').click();
@@ -81,13 +145,13 @@ test('直发的车不参与先进先出：领料只用还在仓库里的车', as
   await expect(kiln(page, '5号')).not.toContainText('符明');
   expect((await h.stock(page)).green).toBe(0);
 });
-test.describe('拆开：一部分直发，其余入库', () => {
+test.describe('拆开：一部分转生产，其余留在仓库', () => {
   const split = async (page, v) => {
     await car(page, '符明').locator('details').evaluate(d => { d.open = true; });
     await car(page, '符明').locator('input').fill(v);
     await car(page, '符明').locator('[data-act="gdir"]').click();
   };
-  test('直发 180 斤，820 斤入库，合计不变', async ({ page }) => {
+  test('转生产 180 斤，820 斤留库，合计不变', async ({ page }) => {
     await h.open(page);
     await fresh(page);
     await split(page, '180');
@@ -99,11 +163,11 @@ test.describe('拆开：一部分直发，其余入库', () => {
     await expect(row).toContainText('820 斤（估）');
   });
   for (const v of ['0', '0.04', '-5', 'abc', '1000.1']) {
-    test(`直发重量「${v}」不能发出，库存和来货都不变`, async ({ page }) => {
+    test(`转生产重量「${v}」不能发出，库存和来货都不变`, async ({ page }) => {
       await h.open(page);
       await fresh(page);
       await split(page, v);
-      await expect(page.locator('#scr [role="alert"]')).toContainText('直发');
+      await expect(page.locator('#scr [role="alert"]')).toContainText('转生产');
       await expect(car(page, '符明')).toHaveCount(1);
       expect((await h.stock(page)).green).toBe(2696.6);
     });
@@ -161,7 +225,7 @@ test.describe('仓管不在：班长先签收，仓管补确认', () => {
     await expect(act(page, 'take')).toHaveCount(0);
   });
 });
-test('直发的交接单只有一张，印三个人的签名；结算单上的去向是烤房', async ({ page }) => {
+test('整车转生产只印一张单，三个人签名；结算单上的去向是烤房', async ({ page }) => {
   await h.open(page);
   await fresh(page);
   await car(page, '符明').locator('[data-act="gdir"]').click();
@@ -175,34 +239,35 @@ test('直发的交接单只有一张，印三个人的签名；结算单上的�
   const li = page.locator('#scr li', { hasText: '1,000 斤' });
   await expect(li).toHaveCount(1);
   await li.locator('[data-act="see"]').click();
-  for (const s of ['林小东', '李建国', '王大成', '直发']) await expect(page.locator('#scr .v')).toContainText(s);
+  for (const s of ['林小东', '李建国', '王大成', '青果入库转生产单']) await expect(page.locator('#scr .v')).toContainText(s);
 });
-test('拆开直发以后把库存领空，期末结存显示 0，不显示 -0', async ({ page }) => {
+test('拆开以后把库存全部出库，期末结存显示 0，不显示 -0', async ({ page }) => {
   await h.open(page);
   await fresh(page);
   await car(page, '符明').locator('details').evaluate(d => { d.open = true; });
   await car(page, '符明').locator('input').fill('333.3');
   await car(page, '符明').locator('[data-act="gdir"]').click();
+  await tab(page, 'gout');
   await setVal(page, '#reqJin', '3363.3');
   await page.locator('#reqK').selectOption('5号');
   await act(page, 'req').click();
   expect(await h.kpi(page, '青果仓库（斤）')).toBe(0);
-  await expect(page.locator('#scr .eq b.t')).toHaveText('0');
   await balanced(page);
+  await expect(page.locator('#scr .eq b.t')).toHaveText('0');
 });
 test('收工检查里，进不了青果仓库的岗位看不到去那里的按钮', async ({ page }) => {
   await h.open(page);
-  await tab(page, 'gwh');
+  await tab(page, 'gout');
   await setVal(page, '#reqJin', '9000');
   await act(page, 'req').click();
   await page.locator('#reqWhy').selectOption({ index: 1 });
   await act(page, 'reqAsk').click();
   await route(page, 'close');
-  await expect(page.locator('#scr [data-tab="gwh"]')).toHaveCount(1);
+  await expect(page.locator('#scr [data-go="gout"]')).toHaveCount(1);
   await login(page, 'scale');
   await route(page, 'close');
-  await expect(scr(page)).toContainText('超差领料等厂长核准');
-  await expect(page.locator('#scr [data-tab="gwh"]')).toHaveCount(0);
+  await expect(scr(page)).toContainText('超差出库等厂长核准');
+  await expect(page.locator('#scr [data-go="gout"]')).toHaveCount(0);
 });
 test('岗位：仓管登录先到青果仓库；收购经办进不去；厂长能看、不能代办', async ({ page }) => {
   await h.open(page);
@@ -218,11 +283,11 @@ test('岗位：仓管登录先到青果仓库；收购经办进不去；厂长�
 });
 test('还有来货没确认，不能清空青果仓库', async ({ page }) => {
   await h.open(page);
-  await tab(page, 'gwh');
+  await tab(page, 'gst');
   await act(page, 'clearStore').click();
-  await expect(page.locator('#scr [role="alert"]')).toContainText('没确认，先入库或直发');
+  await expect(page.locator('#scr [role="alert"]')).toContainText('没确认，先办入库');
 });
-test('二厂也能直发，两个厂不串', async ({ page }) => {
+test('二厂也能转生产，两个厂不串', async ({ page }) => {
   await h.open(page);
   await page.locator('#ent [data-ent="S2"]').click();
   await h.arrive(page, '王秀英');
@@ -236,11 +301,11 @@ test('二厂也能直发，两个厂不串', async ({ page }) => {
   expect(await h.kpi(page, '青果仓库（斤）')).toBe(2696.6);
 });
 for (const w of [390, 320]) {
-  test(`九个标签在 ${w} 像素宽的手机上不换行、不溢出`, async ({ page }) => {
+  test(`八个标签在 ${w} 像素宽的手机上不换行、不溢出`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: 800 });
     await h.open(page);
     const r = await page.locator('#tabs button').evaluateAll(xs => xs.map(x => [x.scrollWidth <= x.clientWidth + 1, x.getBoundingClientRect().height]));
-    expect(r.length).toBe(9);
+    expect(r.length).toBe(8);
     expect(r.every(x => x[0])).toBe(true);
     expect(new Set(r.map(x => Math.round(x[1]))).size).toBe(1);
     expect(r[0][1]).toBeLessThan(70);

@@ -21,7 +21,7 @@ test.describe('账号', () => {
   test('默认是全部岗位，原来的演示流程不受影响', async ({ page }) => {
     await h.open(page);
     await expect(who(page)).toContainText('全部岗位');
-    await expect(page.locator('#tabs button')).toHaveCount(9);
+    await expect(page.locator('#tabs button')).toHaveCount(8);
   });
   test('收购经办登录后只看到自己的页面，点到定价会被拦下，换账号才能继续', async ({ page }) => {
     await h.open(page);
@@ -177,7 +177,7 @@ test.describe('财务打印', () => {
     for (const t of ['卖货人', '经办人', '定价人', '厂长']) await expect(sigCol(doc('青果收购结算单'), t)).toHaveCount(1);
     for (const t of ['选果组长', '仓管', '厂长']) await expect(sigCol(doc('干果选果入库单'), t)).toHaveCount(1);
     for (const t of ['仓管', '司机', '厂长']) await expect(sigCol(doc('干果销售出库单'), t)).toHaveCount(1);
-    for (const t of ['移交人', '接收人']) await expect(sigCol(doc('青果交接单'), t)).toHaveCount(1);
+    for (const t of ['收购经办', '仓管']) await expect(sigCol(doc('青果入库单'), t)).toHaveCount(1);
     expect((await scr(page).innerText()).match(/NaN|undefined/)).toBeNull();
   });
   test('勾两张就只打印两张，打印时只有单据', async ({ page }) => {
@@ -277,10 +277,11 @@ test('两个厂的单据分开打印；切换厂不串单', async ({ page }) => 
 test('二维码不压住表格，屏幕和打印都一样；内容很多的单据也一样', async ({ page }) => {
   await stubPrint(page);
   await h.open(page);
-  // 一次领料带上青果仓库里的所有车次，单据行数最多
+  // 一次出库带上青果仓库里的所有车次，单据行数最多
   await h.weigh(page, '符明');
   await tab(page, 'gwh');
   await act(page, 'ginAll').click();
+  await tab(page, 'gout');
   await act(page, 'req').click();
   await tab(page, 'prod');
   await act(page, 'recvAll').last().click();
