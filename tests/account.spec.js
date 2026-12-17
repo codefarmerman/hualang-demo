@@ -94,6 +94,8 @@ test.describe('电子签名', () => {
     const img = sigCol(page.locator('#v'), '经办人').locator('img');
     const first = await img.getAttribute('src');
     await who(page).locator('[data-go="mysign"]').click();
+    // 手机宽度下换页会平滑滚动，等签名框停稳再落笔
+    await page.locator('#sig').scrollIntoViewIfNeeded();
     const b = await page.locator('#sig').boundingBox();
     await page.mouse.move(b.x + 20, b.y + 20);
     await page.mouse.down();
