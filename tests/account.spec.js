@@ -21,7 +21,7 @@ test.describe('账号', () => {
   test('默认是全部岗位，原来的演示流程不受影响', async ({ page }) => {
     await h.open(page);
     await expect(who(page)).toContainText('全部岗位');
-    await expect(page.locator('#tabs button')).toHaveCount(8);
+    await expect(page.locator('#tabs button')).toHaveCount(9);
   });
   test('收购经办登录后只看到自己的页面，点到定价会被拦下，换账号才能继续', async ({ page }) => {
     await h.open(page);
@@ -227,6 +227,7 @@ test.describe('财务打印', () => {
     await tab(page, 'prod');
     await act(page, 'lot').click();
     await login(page, 'wh');
+    await tab(page, 'wh');
     await act(page, 'recv').last().click();
     await login(page, 'acct');
     await act(page, 'prKind', '[data-k="rk"]').click();
@@ -276,10 +277,12 @@ test('两个厂的单据分开打印；切换厂不串单', async ({ page }) => 
 test('二维码不压住表格，屏幕和打印都一样；内容很多的单据也一样', async ({ page }) => {
   await stubPrint(page);
   await h.open(page);
-  // 一次领料带上青果库里的所有车次，单据行数最多
+  // 一次领料带上青果仓库里的所有车次，单据行数最多
   await h.weigh(page, '符明');
-  await tab(page, 'prod');
+  await tab(page, 'gwh');
+  await act(page, 'ginAll').click();
   await act(page, 'req').click();
+  await tab(page, 'prod');
   await act(page, 'recvAll').last().click();
   await route(page, 'print');
   await act(page, 'prAll').click();

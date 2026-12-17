@@ -96,7 +96,7 @@ test.describe('D02 出库批次', () => {
     await h.open(page);
     await h.stock(page);
     const before = await h.lots(page);
-    const led = await page.locator('#scr .card', { hasText: '库存流水' }).innerText();
+    const led = await page.locator('#scr .card', { hasText: '干果流水' }).innerText();
     await h.shipForm(page, 'direct');
     await setVal(page, '#need-一级', 37);
     await setVal(page, '#emp', 8200);
@@ -105,7 +105,7 @@ test.describe('D02 出库批次', () => {
     await expect(page.locator('#scr [data-go="osign"]')).toBeDisabled();
     await h.stock(page);
     expect(await h.lots(page)).toEqual(before);
-    expect(await page.locator('#scr .card', { hasText: '库存流水' }).innerText()).toBe(led);
+    expect(await page.locator('#scr .card', { hasText: '干果流水' }).innerText()).toBe(led);
   });
   test('正常出库后批次都不为负，汇总一致', async ({ page }) => {
     await h.open(page);
@@ -161,7 +161,7 @@ test.describe('D07 演示路线跳页', () => {
     await h.route(page, 'trace');
     await expect(page.locator('#tq option')).toHaveCount(1);
   });
-  for (const v of ['pick', 'settle', 'sign', 'price', 'doc', 'pay', 'close', 'prod', 'wh', 'trace', 'oopen', 'osign', 'odoc', 'out', 'boss']) {
+  for (const v of ['pick', 'settle', 'sign', 'price', 'doc', 'pay', 'close', 'gwh', 'prod', 'wh', 'trace', 'oopen', 'osign', 'odoc', 'out', 'boss']) {
     test(`直接跳到 ${v} 有内容、不改真实数据`, async ({ page }) => {
       const errs = await h.open(page);
       await h.route(page, v);

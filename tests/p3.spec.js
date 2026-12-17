@@ -76,7 +76,7 @@ test.describe('D17 可访问性', () => {
         const v = await page.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] })).violations.map(x => `${x.id}: ${x.nodes.slice(0, 3).map(n => n.html.slice(0, 120) + ' ' + (n.any[0]?.message || '').slice(0, 120)).join(' | ')}`));
         expect.soft(v, name).toEqual([]);
       };
-      for (const k of ['buy', 'price', 'prod', 'wh', 'out', 'pay', 'boss']) { await tab(page, k); await scan(k); }
+      for (const k of ['buy', 'price', 'gwh', 'prod', 'wh', 'out', 'pay', 'boss']) { await tab(page, k); await scan(k); }
       await act(page, 'repM', '[data-k="month"]').click(); await scan('月报');
       await tab(page, 'buy'); await act(page, 'new').click(); await scan('到场');
       await h.openWeigh(page, '符明'); await scan('称重');

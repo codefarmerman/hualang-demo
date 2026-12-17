@@ -23,8 +23,10 @@ const scr = page => page.locator('#scr');
 const kpi = async (page, label) => num(await page.locator('#scr .kpi > div', { hasText: label }).first().locator('b').innerText().then(t => t.replace(/[^\d.,−-]/g, '')));
 // 仓库的真实库存：袋、斤
 const stock = async page => {
+  await tab(page, 'gwh');
+  const green = await kpi(page, '青果仓库（斤）');
   await tab(page, 'wh');
-  return { bags: await kpi(page, '干果成品（袋）'), jin: await kpi(page, '干果成品（斤）'), green: await kpi(page, '青果库（斤）') };
+  return { bags: await kpi(page, '干果成品（袋）'), jin: await kpi(page, '干果成品（斤）'), green };
 };
 const lots = async page => {
   await page.locator('#scr details', { hasText: '按选果批和库位展开' }).evaluate(d => { d.open = true; });
@@ -79,10 +81,6 @@ const weigh = async (page, name, o = {}) => {
     await setVal(page, '#ded', o.ded.v);
   }
   await act(page, 'demoSettle').click();
-  if (o.split) {
-    await page.locator('#scr [data-f="split"]').check();
-    await setVal(page, '#jin2', o.split);
-  }
   if (o.stop === 'settle') return;
   await act(page, 'submit').click();
   if (o.stop === 'sign') return;
