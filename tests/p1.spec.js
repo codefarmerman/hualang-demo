@@ -28,6 +28,7 @@ test.describe('D16 分炉选果', () => {
     expect(b).toBe(970);
     expect(Math.abs(a + b - merged)).toBeLessThanOrEqual(4);
     const before = await h.stock(page);
+    await tab(page, 'wh');
     await act(page, 'recv').first().click();
     await act(page, 'recv').first().click();
     const after = await h.stock(page);
@@ -128,7 +129,7 @@ test.describe('D02 出库批次', () => {
     await expect(page.locator('#scr [data-go="osign"]')).toBeDisabled();
     await page.locator('#shipWhy').selectOption({ index: 1 });
     await h.signShip(page);
-    await tab(page, 'wh');
+    await tab(page, 'wst');
     await expect(scr(page)).toContainText('差异原因');
   });
 });
@@ -161,7 +162,7 @@ test.describe('D07 演示路线跳页', () => {
     await h.route(page, 'trace');
     await expect(page.locator('#tq option')).toHaveCount(1);
   });
-  for (const v of ['pick', 'settle', 'sign', 'price', 'doc', 'pay', 'close', 'gwh', 'prod', 'wh', 'trace', 'oopen', 'osign', 'odoc', 'out', 'boss']) {
+  for (const v of ['pick', 'settle', 'sign', 'price', 'doc', 'pay', 'close', 'gwh', 'gout', 'gst', 'prod', 'wh', 'wst', 'trace', 'oopen', 'osign', 'odoc', 'out', 'boss']) {
     test(`直接跳到 ${v} 有内容、不改真实数据`, async ({ page }) => {
       const errs = await h.open(page);
       await h.route(page, v);

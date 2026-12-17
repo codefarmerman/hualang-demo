@@ -15,7 +15,12 @@ const open = async (page, at) => {
   return errors;
 };
 const num = s => Number(String(s).replace(/[,，]/g, '').replace('−', '-'));
-const tab = (page, k) => page.locator(`#tabs button[data-tab="${k}"]`).click();
+// 两个仓库里还分入库、出库、库存三块：先点底部标签，再点这一块
+const HUB = { gout: 'gwh', gst: 'gwh', out: 'wh', wst: 'wh' };
+const tab = async (page, k) => {
+  await page.locator(`#tabs button[data-tab="${HUB[k] || k}"]`).click();
+  if (HUB[k]) await page.locator(`#scr .seg [data-go="${k}"]`).click();
+};
 const route = (page, v) => page.locator(`#route button[data-route="${v}"]`).click();
 const act = (page, a, extra = '') => page.locator(`#scr [data-act="${a}"]${extra}`);
 const scr = page => page.locator('#scr');
@@ -25,7 +30,7 @@ const kpi = async (page, label) => num(await page.locator('#scr .kpi > div', { h
 const stock = async page => {
   await tab(page, 'gwh');
   const green = await kpi(page, '青果仓库（斤）');
-  await tab(page, 'wh');
+  await tab(page, 'wst');
   return { bags: await kpi(page, '干果成品（袋）'), jin: await kpi(page, '干果成品（斤）'), green };
 };
 const lots = async page => {
