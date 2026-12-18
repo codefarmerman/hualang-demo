@@ -69,12 +69,15 @@ test.describe('正常流程', () => {
     await tab(page, 'buy');
     expect(await h.kpi(page, '今日车次')).toBe(7);
   });
-  test('刷新恢复初始状态', async ({ page }) => {
+  test('刷新以后接着上次的进度', async ({ page }) => {
     await h.open(page);
     await h.weigh(page, '符明');
+    await h.saved(page);
     await page.reload();
-    expect(await h.kpi(page, '今日车次')).toBe(6);
-    await expect(scr(page)).toContainText('在场车辆（1）');
+    await h.ready(page);
+    await tab(page, 'buy');
+    expect(await h.kpi(page, '今日车次')).toBe(7);
+    await expect(scr(page)).not.toContainText('在场车辆');
   });
   test('两个厂所有页面：没有脚本错误、不横向溢出，月报和年报合计对得上', async ({ page }) => {
     test.setTimeout(90000);

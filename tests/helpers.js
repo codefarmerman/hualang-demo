@@ -7,11 +7,16 @@ const PAGE = pathToFileURL(path.join(__dirname, '..', 'index.html')).href;
 const PNG = { name: 'ok.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') };
 const BROKEN = { name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('not an image') };
 
+// 页面打开后会先读一次保存的演示进度；读完（或这台设备不能存）才算准备好
+const ready = page => page.waitForFunction(() => document.documentElement.dataset.ready === '1');
+// 进度写完才算保存好，测试里关页面之前等一下
+const saved = page => page.waitForFunction(() => document.documentElement.dataset.saving === '0');
 const open = async (page, at) => {
   if (at) await page.clock.install({ time: new Date(at) });
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   await page.goto(PAGE);
+  await ready(page);
   return errors;
 };
 const num = s => Number(String(s).replace(/[,，]/g, '').replace('−', '-'));
@@ -111,4 +116,4 @@ const signShip = async page => {
   await act(page, 'osign').click();
 };
 
-module.exports = { PNG, BROKEN, open, num, tab, route, act, scr, kpi, stock, lots, setVal, draw, tapSig, arrive, openWeigh, weigh, price, shipForm, signShip, expect };
+module.exports = { ready, saved, PNG, BROKEN, open, num, tab, route, act, scr, kpi, stock, lots, setVal, draw, tapSig, arrive, openWeigh, weigh, price, shipForm, signShip, expect };

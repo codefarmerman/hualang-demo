@@ -2,7 +2,14 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f5a36">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="华榔">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
 <meta name="robots" content="noindex,nofollow">
 <title>华榔进销存演示</title>
 <meta name="claude:search" content="槟榔初加工厂进销存系统的手机端可点击演示，覆盖进、存、出全流程：青果收购（现场三步：收购经办到场拍车货并登记、磅单打出后一页录称重、卖货人手写签过磅确认后离场；离场后由定价员单独录单价，付到本人账户即确认金额）、青果仓库（入库、出库到生产、库存；来货可以一键入库并转生产，也可以拆开）、烤房签收并封炉、选果一页提交移交干果仓库、干果仓库（入库签收、销售出库两步、到货验收、库存），以及出纳截单和付款清单、收工检查、按出库单追溯、老板看板（日报、月报、年报）和每日抽查。左侧是手机界面，右侧是演示路线和每页说明，数据均为虚构。">
@@ -36,6 +43,8 @@ main.band{background:var(--sand)}
 @media(max-width:880px){.scr{overflow:visible}}
 .tabs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border-top:1px solid var(--line);background:var(--card)}
 @media(max-width:880px){.tabs{position:sticky;bottom:0;border-radius:0 0 18px 18px}}
+.tabs{padding-bottom:env(safe-area-inset-bottom)}
+.app header.band,.app footer.band{display:none}.app main.band{padding:0}.app .wrap{gap:0}.app .phone{border:0;border-radius:0;box-shadow:none;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}.app .tabs{border-radius:0}.app aside{padding:20px 16px calc(24px + env(safe-area-inset-bottom))}.app .bar{padding-top:max(12px,env(safe-area-inset-top))}
 .tabs button{all:unset;cursor:pointer;text-align:center;padding:10px 0 12px;font-size:clamp(11px,3.4vw,13px);white-space:nowrap;color:var(--mute);min-height:44px;position:relative}
 .tabs button[aria-current=true]{color:light-dark(var(--g),#8fd6a8);font-weight:700;box-shadow:inset 0 3px 0 var(--g)}
 .tabs i{position:absolute;top:5px;right:max(0px,calc(50% - 22px));min-width:16px;height:16px;border-radius:8px;background:var(--acc);color:#fff;font-size:11px;font-style:normal;line-height:16px;padding:0 4px}
@@ -179,7 +188,7 @@ body.paper>#paper{display:block!important}
 <body>
 <header class="band"><div class="in">
 <h1>华榔 · 槟榔进、存、出全流程演示</h1>
-<p>在演示手机里点一遍：收购现场 3 步（到场、称重、卖货人签过磅确认后离场），离场后定价员定价、出纳付款 → 青果仓库（入库、出库到生产，也可以一键办完）→ 烤制、选果 → 干果仓库（入库、卖给客户出库）。每次换地方都有单据，路上的货显示"在途"。每个人用自己的账号登录，办的单据自动带上他的电子签名；厂长批量签字，财务直接打印做附件。演示数据均为虚构，刷新页面即恢复初始状态。</p>
+<p>在演示手机里点一遍：收购现场 3 步（到场、称重、卖货人签过磅确认后离场），离场后定价员定价、出纳付款 → 青果仓库（入库、出库到生产，也可以一键办完）→ 烤制、选果 → 干果仓库（入库、卖给客户出库）。每次换地方都有单据，路上的货显示"在途"。每个人用自己的账号登录，办的单据自动带上他的电子签名；厂长批量签字，财务直接打印做附件。演示数据均为虚构。演示进度存在这台设备上，关掉再打开会接着上次的进度；要从头开始，点"恢复初始数据"。在 iPhone 的 Safari 里点"分享"→"添加到主屏幕"，就能像 App 一样从桌面打开。</p>
 </div></header>
 
 <main class="band"><div class="in wrap">
@@ -196,6 +205,7 @@ body.paper>#paper{display:block!important}
 <h2>演示路线</h2>
 <p class="mute">按顺序点，或直接跳到想看的那一页。底部的数字是在场车辆、等签收的入库单和出库单、还没登记验收的销售和等厂长签字的单据。</p>
 <ol id="route"></ol>
+<p><button class="lk" id="reset" data-act="resetAll" hidden>恢复初始数据</button></p>
 <div class="exp" id="exp"></div>
 <p class="mute" style="margin-top:14px">演示版的拍照用"选一张图片"或"用示例照片"代替，定位为示意；正式系统在手机上直接调用相机。</p>
 </aside>
@@ -419,6 +429,24 @@ const tabView=r=>((HUB[r]||[]).find(([v])=>can(v))||[TABS.find(t=>t[0]===r)[2]])
 const landing=()=>S.me?tabView(PEOPLE[S.me].tabs[0]):'home';
 const FLOW=['pick','settle','sign'];
 const OFLOW=['oopen','osign'];
+
+
+// 演示进度存在这台设备的浏览器里。用 IndexedDB 而不是 localStorage：它整体复制数据，
+// 在场车辆和正在称重的那辆车还是同一条记录，JSON 会把它们拆成两份。
+// 只接着用同一天、同一版演示页存下的进度；换了一天或演示页更新了，从初始数据开始
+const root=document.documentElement,DB='hualang-demo';
+const VER=(()=>{const t=document.currentScript.textContent+JSON.stringify(ENTS);let h=2166136261;for(let i=0;i<t.length;i++)h=Math.imul(h^t.charCodeAt(i),16777619);return(h>>>0).toString(36)})();
+let db=null,dirty=false,busy=false,resetting=false;
+const idb=()=>new Promise((ok,no)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore('state');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const tx=(mode,f)=>new Promise((ok,no)=>{const t=db.transaction('state',mode),q=f(t.objectStore('state'));t.oncomplete=()=>ok(q.result);t.onerror=t.onabort=()=>no(t.error)});
+// 预览用的是副本，存的是真实数据（LIVE）
+function save(){if(!db||resetting)return;dirty=true;if(busy)return;busy=true;root.dataset.saving='1';
+ (async()=>{while(dirty&&db){dirty=false;try{await tx('readwrite',st=>st.put({v:VER,day0:iso(DAY0),S:LIVE||S},'S'))}catch(e){db=null;$('#reset').hidden=true;flash('这台设备存不下演示进度了，关掉再打开会回到初始数据。')}}busy=false;root.dataset.saving='0'})()}
+async function restore(){if(!window.indexedDB)return;try{db=await idb();const r=await tx('readonly',st=>st.get('S'));if(!r)return;
+  if(r.v!==VER||r.day0!==iso(DAY0)){await tx('readwrite',st=>st.delete('S'));S.msg=r.v!==VER?'演示页更新过，已换成新版的初始数据。':`上次的演示是 ${r.day0} 的，已经换成今天的初始数据。`;return}
+  S=r.S;S.msg='已接着上次的演示进度。要从头开始，到"登录账号"页点"恢复初始数据"。'}catch(e){db=null}}
+// 先停掉保存再删，免得删完又被写回去；删不掉就说清楚，不假装成功
+const resetAll=async()=>{if(!db||!confirm('清掉这台设备上保存的演示进度，回到最开始？'))return;resetting=true;dirty=false;try{await tx('readwrite',st=>st.delete('S'));location.reload()}catch(e){resetting=false;flash('没能清掉保存的演示进度，请再点一次。')}};
 
 // ---------- 收购 ----------
 const lastPrice=(type,skip=[])=>{const ts=mine().filter(t=>t.price>0&&sel(t.seller).type===type&&!skip.includes(t));return ts.length?ts[ts.length-1].price:''};
@@ -864,7 +892,7 @@ function docX(x){const dry=x.item==='干果',sb=dry?sellable(x):[],bags=sb.reduc
  <div class="qr">${qr(x.id)}<br>扫码查看原始记录（示意）</div>`}
 V.login=()=>`<h2>选一个账号登录</h2><p class="mute">演示点一下就登录，不用密码。正式系统里每个人用手机号和密码登录，账号由管理员开。</p>
  ${Object.entries(PEOPLE).map(([k,p])=>`<button class="pick" data-act="login" data-k="${k}" aria-pressed="${S.me===k}"><div class="row"><b>${p.n}</b><span class="chip">${p.r}</span></div><div class="mute">${p.does}${S.sigs[k]?' · 已留自己的签名':''}</div></button>`).join('')}
- <button class="pick" data-act="login" data-k="" aria-pressed="${!S.me}"><b>全部岗位（演示用）</b><div class="mute">不限制页面，一个人把流程走完；单据上用各岗位自己的签名</div></button>`;
+ <button class="pick" data-act="login" data-k="" aria-pressed="${!S.me}"><b>全部岗位（演示用）</b><div class="mute">不限制页面，一个人把流程走完；单据上用各岗位自己的签名</div></button>${db?'<button class="btn ghost full" style="margin-top:16px" data-act="resetAll">恢复初始数据</button><p class="mute">清掉这台设备上保存的演示进度，回到最开始。</p>':''}`;
 V.mysign=()=>{const k=S.me;if(!k)return `<h2>我的电子签名</h2><p class="mute">先登录一个账号。每个人只能留自己的签名。</p><button class="btn full" data-go="login">去登录</button>`;
  if(!SIGNERS.includes(k))return `<h2>我的电子签名</h2><p>${STAFF[k]}：这个岗位不在单据上签字，不用留签名。</p><button class="btn full" data-go="login">换个账号</button>`;
  const g=S.sigs[k];return `<h2>我的电子签名</h2><p class="mute">${STAFF[k]}：在下面手写一次，以后你提交的单据自动带上，不用每张再签。</p>${S.msg?`<div class="note k">${esc(S.msg)}</div>`:''}
@@ -993,7 +1021,7 @@ function render(){
  $('#route').innerHTML=ROUTE.map(([h,items])=>`<li><h4>${h}</h4></li>`+items.map(([t,v])=>`<li><button data-route="${v}" aria-current="${S.view===v}">${t}</button></li>`).join('')).join('');
  $('#exp').innerHTML=`<h3>${n[0]}</h3><p>${n[1]}</p><p class="solves"><b>解决什么：</b>${n[2]}</p>`;
  if(key&&!was.isConnected){const n=$(key);(n&&!n.disabled?n:$('#scr')).focus({preventScroll:true})}
- if(S.msg)$('#live').textContent=S.msg;S.msg='';if($('#sig'))initSig();fitDoc();
+ if(S.msg)$('#live').textContent=S.msg;S.msg='';if($('#sig'))initSig();fitDoc();$('#reset').hidden=!db;save();
 }
 const go=v=>{if(v==='login'||v==='mysign')exitPv();if(v==='home'&&!can(v))v=landing();if(!can(v)){S.deny=v;v='deny'}S.view=v;render();if(innerWidth<=880)$('.phone').scrollIntoView({block:'start',behavior:'smooth'});else $('#scr').scrollTop=0};
 
@@ -1030,7 +1058,7 @@ function addPhoto(k,url,to=photoTo(k)){if(to){if(k==='手印')to.thumb=url;else 
 function flash(t){const n=document.createElement('div');n.className='note r flash';n.setAttribute('role','alert');n.textContent=t;$('#scr').querySelectorAll('.flash').forEach(x=>x.remove());$('#scr').prepend(n);$('#scr').scrollTop=0}
 
 setInterval(tick,15000);document.addEventListener('visibilitychange',tick);
-document.addEventListener('click',ev=>{const el=ev.target.closest('button,[data-act]');if(!el||el.disabled)return;syncDay();const ds=el.dataset;
+document.addEventListener('click',ev=>{const el=ev.target.closest('button,[data-act]');if(!el||el.disabled||root.dataset.ready!=='1')return;syncDay();const ds=el.dataset;
  if(ds.ent){exitPv();S.ent=ds.ent;S.see=null;S.pr={...S.pr,d:'',on:[]};if(S.view==='pview')S.view=can('print')?'print':landing();S.draft=null;S.pending=null;S.ship=null;if(S.last&&S.last.ent!==ds.ent)S.last=null;if(S.lastShip&&S.lastShip.ent!==ds.ent)S.lastShip=null;if(['settle','sign','osign'].includes(S.view))S.view=ROLE[S.view]==='buy'?'home':'out';render();return}
  if(ds.tab){if(el.closest('#tabs'))exitPv();go(tabView(ds.tab));return}
  if(ds.route){const v=ds.route;
@@ -1038,6 +1066,7 @@ document.addEventListener('click',ev=>{const el=ev.target.closest('button,[data-
   if(v==='oopen')ensureShip();if(v==='close')S.closeD=null;go(v);return}
  if(ds.go){if(ds.go==='oopen')ensureShip();if(ds.go==='close')S.closeD=null;go(ds.go);return}
  if(ds.act==='pvExit'){exitPv();render();return}
+ if(ds.act==='resetAll'){resetAll();return}
  const a=ds.act,d=S.draft;
  if(denied(a))return;
  if(a==='login'){const to=S.view==='deny'?S.deny:null;exitPv();S.me=ds.k||null;S.msg=S.me?`已登录：${STAFF[S.me]}。${SIGNERS.includes(S.me)?'你提交的单据会自动带上你的签名。':''}`:'已切换到全部岗位，所有页面都能进。';go(to&&can(to)?to:landing());return}
@@ -1162,7 +1191,11 @@ function gotFile(t,f){const D=t.dataset;if(D.accept&&denied('accept')||D.rcpt&&d
  if(D.accept){const s=S.ships.find(s=>s.id===D.accept);readImg(f,'客户签收单',()=>{s.photo=true;if(s.st==='transit')mark('签收单已拍 ✓');else render()})}}
 // 初始数据：一辆已登记到场、还在等磅单的车
 {const d=newDraft();pickSeller(d,2);d.photos.push({k:'车货',url:samplePhoto('车货')});d.arrived=true;d.atD=dstr;d.at='21:15';S.onsite.push(d)}
-render();
+if(navigator.standalone===true||matchMedia('(display-mode: standalone)').matches)root.classList.add('app');
+root.dataset.saving='0';render();
+restore().then(()=>{render();root.dataset.ready='1'});
+// 断网也能打开：只在正式网址（https）和本机测试时登记
+if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname)))navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
 </body>
