@@ -21,34 +21,35 @@ test.describe('账号', () => {
   test('默认是全部岗位，原来的演示流程不受影响', async ({ page }) => {
     await h.open(page);
     await expect(who(page)).toContainText('全部岗位');
-    await expect(page.locator('#tabs button')).toHaveCount(8);
+    await expect(page.locator('#tabs button')).toHaveCount(7);
   });
-  test('收购经办登录后只看到自己的页面，点到定价会被拦下，换账号才能继续', async ({ page }) => {
+  test('地磅员登录后只看到自己的页面，点到定价会被拦下，换账号才能继续', async ({ page }) => {
     await h.open(page);
     await login(page, 'scale');
     await expect(who(page)).toContainText('林小东');
     await expect(page.locator('#tabs button')).toHaveCount(1);
     await h.weigh(page, '符明');
-    await page.locator('#scr [data-tab="price"]').click();
+    await page.locator('#scr [data-go="price"]').click();
     await expect(scr(page)).toContainText('没有');
     await expect(page.locator('#scr input[id^="pr-"]')).toHaveCount(0);
-    await act(page, 'login', '[data-k="price"]').click();
-    await expect(who(page)).toContainText('周国强');
+    await act(page, 'login', '[data-k="boss"]').click();
+    await expect(who(page)).toContainText('郑文海');
     await expect(page.locator('#scr input[id^="pr-"]')).toHaveCount(1);
   });
   test('同一页里别的岗位的按钮点不动，数据不变', async ({ page }) => {
     await h.open(page);
-    await login(page, 'kiln');
-    await act(page, 'lot').click();
-    await expect(page.locator('#scr [role="alert"]')).toContainText('选果组长');
+    await login(page, 'acct');
+    await tab(page, 'pay');
+    await act(page, 'cut').click();
+    await expect(page.locator('#scr [role="alert"]')).toContainText('黄小丽');
     await who(page).locator('[data-go="login"]').click();
     await act(page, 'login', '[data-k=""]').click();
-    await tab(page, 'wh');
-    await expect(act(page, 'recv')).toHaveCount(0);
+    await tab(page, 'pay');
+    await expect(act(page, 'cut')).toBeEnabled();
   });
   test('每个账号都能进自己的页面，点演示路线会换成对应岗位', async ({ page }) => {
     const errs = await h.open(page);
-    for (const k of ['scale', 'price', 'kiln', 'grade', 'wh', 'sale', 'cash', 'acct', 'boss']) {
+    for (const k of ['scale', 'kiln', 'wh', 'sale', 'cash', 'acct', 'boss']) {
       await login(page, k);
       const n = await page.locator('#tabs button').count();
       expect(n, k).toBeGreaterThan(0);
@@ -81,7 +82,7 @@ test.describe('电子签名', () => {
     await expect(scr(page).locator('img[alt="林小东的电子签名"]')).toBeVisible();
     await tab(page, 'buy');
     await h.weigh(page, '符明');
-    const c = sigCol(page.locator('#v'), '经办人');
+    const c = sigCol(page.locator('#v'), '地磅员');
     await expect(c.locator('img')).toBeVisible();
     await expect(c).toContainText(/\d\d:\d\d/);
   });
@@ -91,7 +92,7 @@ test.describe('电子签名', () => {
     await saveSig(page);
     await tab(page, 'buy');
     await h.weigh(page, '符明');
-    const img = sigCol(page.locator('#v'), '经办人').locator('img');
+    const img = sigCol(page.locator('#v'), '地磅员').locator('img');
     const first = await img.getAttribute('src');
     await who(page).locator('[data-go="mysign"]').click();
     // 手机宽度下换页会平滑滚动，等签名框停稳再落笔
@@ -106,50 +107,42 @@ test.describe('电子签名', () => {
     await route(page, 'doc');
     expect(await img.getAttribute('src')).toBe(first);
   });
-  test('厂长代定价，定价人签的是厂长，不是定价员', async ({ page }) => {
-    await h.open(page);
-    await h.weigh(page, '符明');
-    await login(page, 'boss');
-    await h.price(page, '符明', 8.5);
-    await act(page, 'viewDoc').first().click();
-    await expect(sigCol(page.locator('#v'), '定价人')).toContainText('郑文海');
-  });
   test('没登录账号时，单据用各岗位的示例签名', async ({ page }) => {
     await h.open(page);
     await h.weigh(page, '符明');
-    await expect(sigCol(page.locator('#v'), '经办人')).toContainText('林小东');
+    await expect(sigCol(page.locator('#v'), '地磅员')).toContainText('林小东');
   });
 });
 
 test.describe('厂长签字', () => {
-  test('批量签字：去掉勾的留着，其余签上；改价以后要重签', async ({ page }) => {
+  // 出一批料签收、装一车货：多出一张入库单、一张出库单等厂长签
+  const twoDocs = async page => {
+    await tab(page, 'lines');
+    const c = page.locator('#scr .line[data-line="1号线"]');
+    await c.locator('input').fill('1000');
+    await c.locator('[data-act="out"]').click();
+    await tab(page, 'wh');
+    await act(page, 'recv').click();
+    await h.shipForm(page);
+    await h.signShip(page);
+  };
+  test('批量签字：去掉勾的留着，其余签上', async ({ page }) => {
     await h.open(page);
-    await h.weigh(page, '符明');
-    await h.price(page, '符明', 8.5);
+    await twoDocs(page);
     await login(page, 'boss');
-    await page.locator('#scr [data-go="fsign"]').click();
+    await page.locator('#scr .card [data-go="fsign"]').click();
     const boxes = page.locator('#scr input[data-fs]');
-    const n = await boxes.count();
-    expect(n).toBe(7);
-    await page.locator('#scr li', { hasText: '林春' }).locator('input[data-fs]').uncheck();
+    await expect(boxes).toHaveCount(2);
+    await page.locator('#scr li', { hasText: '干果入库单' }).locator('input[data-fs]').uncheck();
     await act(page, 'fsSign').click();
     await expect(boxes).toHaveCount(1);
-    await tab(page, 'price');
-    await act(page, 'viewDoc').first().click();
-    await expect(sigCol(page.locator('#v'), '厂长')).toContainText('郑文海');
-    await tab(page, 'price');
-    const c = page.locator('#scr .card', { hasText: '符明' }).first();
-    await c.locator('input[id^="rp-"]').fill('8.6');
-    await c.locator('[data-act="reprice"]').click();
-    await act(page, 'viewDoc').first().click();
-    await expect(sigCol(page.locator('#v'), '厂长')).toContainText('待厂长签字');
-    await tab(page, 'boss');
-    await page.locator('#scr [data-go="fsign"]').click();
-    await expect(boxes).toHaveCount(2);
-    await expect(scr(page)).toContainText('改过价');
+    await tab(page, 'print');
+    await page.locator('#scr li', { hasText: '销售出库单' }).first().locator('[data-act="see"]').click();
+    await expect(sigCol(page.locator('#scr .v'), '厂长')).toContainText('郑文海');
   });
   test('厂长没签不影响付款和收工，收工页提醒', async ({ page }) => {
     await h.open(page);
+    await twoDocs(page);
     await h.weigh(page, '符明');
     await h.price(page, '符明', 8.5);
     await tab(page, 'pay');
@@ -162,6 +155,7 @@ test.describe('厂长签字', () => {
   });
   test('一张都没勾时不能签', async ({ page }) => {
     await h.open(page);
+    await twoDocs(page);
     await route(page, 'fsign');
     const boxes = page.locator('#scr input[data-fs]');
     for (let i = 0, n = await boxes.count(); i < n; i++) await boxes.nth(i).uncheck();
@@ -170,16 +164,16 @@ test.describe('厂长签字', () => {
 });
 
 test.describe('财务打印', () => {
-  test('收购、入库、出库、交接都能找到，签字人齐全', async ({ page }) => {
+  test('收购、进线、入库、出库都能找到，签字人齐全', async ({ page }) => {
     await h.open(page);
     await route(page, 'print');
     await act(page, 'prAll').click();
     await act(page, 'prView').click();
     const doc = t => page.locator('#scr .v', { hasText: t }).first();
-    for (const t of ['卖货人', '经办人', '定价人', '厂长']) await expect(sigCol(doc('青果收购结算单'), t)).toHaveCount(1);
-    for (const t of ['选果组长', '仓管', '厂长']) await expect(sigCol(doc('干果选果入库单'), t)).toHaveCount(1);
-    for (const t of ['仓管', '司机', '厂长']) await expect(sigCol(doc('干果销售出库单'), t)).toHaveCount(1);
-    for (const t of ['收购经办', '仓管']) await expect(sigCol(doc('青果入库单'), t)).toHaveCount(1);
+    for (const t of ['卖货人', '地磅员', '厂长（定价）']) await expect(sigCol(doc('青果收购结算单'), t)).toHaveCount(1);
+    for (const t of ['生产班长', '仓管', '厂长']) await expect(sigCol(doc('干果入库单'), t)).toHaveCount(1);
+    for (const t of ['销售', '仓管', '司机', '厂长']) await expect(sigCol(doc('干果销售出库单'), t)).toHaveCount(1);
+    for (const t of ['地磅员', '生产班长']) await expect(sigCol(doc('青果进线单'), t)).toHaveCount(1);
     expect((await scr(page).innerText()).match(/NaN|undefined/)).toBeNull();
   });
   test('勾两张就只打印两张，打印时只有单据', async ({ page }) => {
@@ -188,7 +182,7 @@ test.describe('财务打印', () => {
     await login(page, 'acct');
     await expect(act(page, 'prView')).toBeDisabled();
     await act(page, 'prKind', '[data-k="rk"]').click();
-    await pick(page, '选果入库单');
+    await pick(page, '干果入库单');
     await act(page, 'prKind', '[data-k="ck"]').click();
     await pick(page, '销售出库单');
     await act(page, 'prView').click();
@@ -222,20 +216,21 @@ test.describe('财务打印', () => {
     await page.emulateMedia({ media: 'print' });
     await expect(page.locator('main')).toBeVisible();
   });
-  test('新选的果签收以后，入库单带上选果组长和仓管各自的签名', async ({ page }) => {
+  test('出料签收以后，入库单带上生产班长和仓管各自的签名', async ({ page }) => {
     await h.open(page);
-    await login(page, 'grade');
+    await login(page, 'kiln');
     await saveSig(page);
-    await tab(page, 'prod');
-    await act(page, 'lot').click();
+    await tab(page, 'lines');
+    const c = page.locator('#scr .line[data-line="1号线"]');
+    await c.locator('input').fill('1000');
+    await c.locator('[data-act="out"]').click();
     await login(page, 'wh');
-    await tab(page, 'wh');
-    await act(page, 'recv').last().click();
+    await act(page, 'recv').click();
     await login(page, 'acct');
     await act(page, 'prKind', '[data-k="rk"]').click();
-    await page.locator('#scr li', { hasText: '选果入库单' }).first().locator('[data-act="see"]').click();
+    await page.locator('#scr li', { hasText: '干果入库单' }).first().locator('[data-act="see"]').click();
     const v = page.locator('#scr .v');
-    await expect(sigCol(v, '选果组长').locator('img')).toBeVisible();
+    await expect(sigCol(v, '生产班长').locator('img')).toBeVisible();
     await expect(sigCol(v, '仓管')).toContainText('李建国');
     await expect(sigCol(v, '厂长')).toContainText('待厂长签字');
   });
@@ -244,8 +239,10 @@ test.describe('财务打印', () => {
     await route(page, 'print');
     const n = await page.locator('#scr input[data-pr]').count();
     await h.weigh(page, '符明');
-    await tab(page, 'prod');
-    await act(page, 'lot').click();
+    await tab(page, 'lines');
+    const c = page.locator('#scr .line[data-line="1号线"]');
+    await c.locator('input').fill('1000');
+    await c.locator('[data-act="out"]').click();
     await route(page, 'print');
     await expect(page.locator('#scr input[data-pr]')).toHaveCount(n);
   });
@@ -279,14 +276,14 @@ test('两个厂的单据分开打印；切换厂不串单', async ({ page }) => 
 test('二维码不压住表格，屏幕和打印都一样；内容很多的单据也一样', async ({ page }) => {
   await stubPrint(page);
   await h.open(page);
-  // 一次出库带上青果仓库里的所有车次，单据行数最多
-  await h.weigh(page, '符明');
-  await tab(page, 'gwh');
-  await act(page, 'ginAll').click();
-  await tab(page, 'gout');
-  await act(page, 'req').click();
+  // 12 个等级都卖、客户名很长，单据最满
+  await h.weigh(page, '符明', { ded: { mode: 'pct', v: 2 } });
   await tab(page, 'prod');
-  await act(page, 'recvAll').last().click();
+  await act(page, 'feedAll').click();
+  await h.sell(page, '示例客户（名字写得很长很长的一家公司）', ['白上', '中条1', '中条2', '优3', '优4', '优5', '三开', '小三开', '泡果', '小米', '大条', '货头'].map((g, i) => [g, 10 + i, 20]));
+  await act(page, 'soSave').click();
+  await h.shipForm(page, '名字写得很长');
+  await h.signShip(page);
   await route(page, 'print');
   await act(page, 'prAll').click();
   await act(page, 'prView').click();
@@ -310,10 +307,10 @@ test('昨天的出库单：单号日期和单据日期一致', async ({ page }) 
 });
 
 test.describe('审查发现的边界情况', () => {
-  test('拍签收单、拍回单、改选果来源也要看岗位', async ({ page }) => {
+  test('拍签收单、拍回单也要看岗位', async ({ page }) => {
     await h.open(page);
-    await login(page, 'wh');
-    await tab(page, 'out');
+    await login(page, 'boss');
+    await tab(page, 'acc');
     await page.locator('#scr input[data-accept]').first().setInputFiles(h.PNG);
     await expect(page.locator('#scr [role="alert"]')).toContainText('许晓燕');
     await expect(scr(page)).not.toContainText('签收单已拍');
@@ -324,11 +321,6 @@ test.describe('审查发现的边界情况', () => {
     await page.locator('#scr input[data-rcpt]').first().setInputFiles(h.PNG);
     await expect(page.locator('#scr [role="alert"]')).toContainText('黄小丽');
     await expect(scr(page)).not.toContainText('回单已拍');
-    await login(page, 'boss');
-    await tab(page, 'prod');
-    await page.locator('#scr input[data-src]').first().click();
-    await expect(page.locator('#scr [role="alert"]')).toContainText('陈美玲');
-    await expect(page.locator('#scr input[data-src]').first()).toBeChecked();
   });
   for (const [d, e] of [['2026-12-11', 'S1'], ['2026-12-10', 'S2']]) {
     test(`${d} 打开时，单据编号不重复（${e}）`, async ({ page }) => {
@@ -353,6 +345,6 @@ test.describe('审查发现的边界情况', () => {
     await act(page, 'prKind', '[data-k="rk"]').click();
     await act(page, 'prAll').click();
     await act(page, 'prKind', '[data-k="ck"]').click();
-    await expect(scr(page)).toContainText('1 张不在当前筛选里');
+    await expect(scr(page)).toContainText('5 张不在当前筛选里');
   });
 });

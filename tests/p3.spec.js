@@ -35,9 +35,10 @@ test.describe('D14 图片读不出来', () => {
     await act(page, 'cut').click();
     await page.locator('input[data-rcpt]').first().setInputFiles(h.BROKEN);
     await expect(page.locator('#scr [role="alert"]')).toContainText('重新选');
-    await tab(page, 'out');
+    await tab(page, 'acc');
     await page.locator('input[data-accept]').setInputFiles(h.BROKEN);
     await expect(page.locator('#scr [role="alert"]')).toContainText('重新选');
+    await tab(page, 'out');
     await act(page, 'ship').first().click();
     await page.locator('input[data-shipphoto]').setInputFiles(h.BROKEN);
     await expect(page.locator('#scr [role="alert"]')).toContainText('重新选');
@@ -76,13 +77,14 @@ test.describe('D17 可访问性', () => {
         const v = await page.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] })).violations.map(x => `${x.id}: ${x.nodes.slice(0, 3).map(n => n.html.slice(0, 120) + ' ' + (n.any[0]?.message || '').slice(0, 120)).join(' | ')}`));
         expect.soft(v, name).toEqual([]);
       };
-      for (const k of ['buy', 'price', 'gwh', 'gout', 'gst', 'prod', 'wh', 'out', 'wst', 'pay', 'boss']) { await tab(page, k); await scan(k); }
+      for (const k of ['buy', 'prod', 'lines', 'gst', 'wh', 'out', 'wst', 'sale', 'acc', 'price', 'fsign', 'pay', 'print', 'boss']) { await tab(page, k); await scan(k); }
       await act(page, 'repM', '[data-k="month"]').click(); await scan('月报');
       await tab(page, 'buy'); await act(page, 'new').click(); await scan('到场');
       await h.openWeigh(page, '符明'); await scan('称重');
       await act(page, 'demoSettle').click(); await act(page, 'submit').click(); await scan('签字');
       await h.draw(page); await act(page, 'sign').click(); await scan('过磅确认单');
-      await h.shipForm(page); await scan('开出库单');
+      await h.route(page, 'sopen'); await act(page, 'soAdd').click(); await scan('开销售单');
+      await h.shipForm(page); await scan('装车过磅');
       await page.locator('#scr [data-go="osign"]').click(); await scan('司机签字');
       await h.route(page, 'close'); await scan('收工');
       await h.route(page, 'odoc'); await scan('预览出库单');

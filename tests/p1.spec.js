@@ -2,63 +2,11 @@ const { test } = require('@playwright/test');
 const h = require('./helpers');
 const { expect, act, scr, tab, setVal } = h;
 
-const outKiln3 = async page => {
-  await tab(page, 'prod');
-  await page.locator('#scr .kiln .card', { hasText: '3号' }).locator('[data-act="out"]').click();
-};
-const gradeSum = async page => {
-  let s = 0;
-  for (let i = 0; i < 4; i++) s += Number(await page.locator(`#w-${i}`).inputValue());
-  return s;
-};
-
-test.describe('D16 分炉选果', () => {
-  test('取消一炉后默认重量重算，分开提交合计约等于合并提交', async ({ page }) => {
-    await h.open(page);
-    await outKiln3(page);
-    const merged = await gradeSum(page);
-    expect(await page.locator('#w-0').inputValue()).toBe('836');
-    await page.locator('#g-2').uncheck();
-    await expect(page.locator('#w-0')).toHaveValue('419');
-    const a = await gradeSum(page);
-    await act(page, 'lot').click();
-    const b = await gradeSum(page);
-    await act(page, 'lot').click();
-    expect(a).toBe(976);
-    expect(b).toBe(970);
-    expect(Math.abs(a + b - merged)).toBeLessThanOrEqual(4);
-    const before = await h.stock(page);
-    await tab(page, 'wh');
-    await act(page, 'recv').first().click();
-    await act(page, 'recv').first().click();
-    const after = await h.stock(page);
-    expect(after.jin - before.jin).toBe(a + b);
-  });
-  test('手工改过的重量保留并提示复核，可以恢复估算值', async ({ page }) => {
-    await h.open(page);
-    await outKiln3(page);
-    await setVal(page, '#w-0', 400);
-    await page.locator('#g-2').uncheck();
-    await expect(page.locator('#w-0')).toHaveValue('400');
-    await expect(page.locator('#w-1')).toHaveValue('332');
-    await expect(scr(page)).toContainText('请复核');
-    await act(page, 'gradeReset').click();
-    await expect(page.locator('#w-0')).toHaveValue('419');
-  });
-  test('同一炉没选完再提交，默认值不重复计算已提交的部分', async ({ page }) => {
-    await h.open(page);
-    await tab(page, 'prod');
-    await page.locator('#d-0').uncheck();
-    await act(page, 'lot').click();
-    expect(await gradeSum(page)).toBe(0);
-  });
-});
-
 test.describe('D01 到货验收', () => {
   for (const v of ['2000', '-1', 'abc', '', '1e2', 'Infinity']) {
     test(`扣重「${v}」不能验收，保持在途`, async ({ page }) => {
       await h.open(page);
-      await tab(page, 'out');
+      await tab(page, 'acc');
       await page.locator('input[id^="ded-"]').fill(v);
       await act(page, 'accept').click();
       await expect(scr(page)).toContainText('在途 · 待验收');
@@ -69,7 +17,7 @@ test.describe('D01 到货验收', () => {
   }
   test('扣 12 斤计 1,600 斤，缺签收单有标记并可补传', async ({ page }) => {
     await h.open(page);
-    await tab(page, 'out');
+    await tab(page, 'acc');
     await page.locator('input[id^="ded-"]').fill('12');
     await act(page, 'accept').click();
     await expect(scr(page)).toContainText('缺客户签收单');
@@ -80,7 +28,7 @@ test.describe('D01 到货验收', () => {
   });
   test('全扣不自动结算，标为拒收待处理且可撤销', async ({ page }) => {
     await h.open(page);
-    await tab(page, 'out');
+    await tab(page, 'acc');
     await page.locator('input[id^="ded-"]').fill('1612');
     await act(page, 'accept').click();
     await expect(scr(page)).toContainText('全扣');
@@ -92,50 +40,8 @@ test.describe('D01 到货验收', () => {
   });
 });
 
-test.describe('D02 出库批次', () => {
-  test('剩 1 袋却会扣成负重量时拦截，批次和流水不变', async ({ page }) => {
-    await h.open(page);
-    await h.stock(page);
-    const before = await h.lots(page);
-    const led = await page.locator('#scr .card', { hasText: '干果流水' }).innerText();
-    await h.shipForm(page, 'direct');
-    await setVal(page, '#need-一级', 37);
-    await setVal(page, '#emp', 8200);
-    await setVal(page, '#ful', 9750);
-    await expect(scr(page)).toContainText('A-01');
-    await expect(page.locator('#scr [data-go="osign"]')).toBeDisabled();
-    await h.stock(page);
-    expect(await h.lots(page)).toEqual(before);
-    expect(await page.locator('#scr .card', { hasText: '干果流水' }).innerText()).toBe(led);
-  });
-  test('正常出库后批次都不为负，汇总一致', async ({ page }) => {
-    await h.open(page);
-    await h.shipForm(page);
-    await h.signShip(page);
-    const s = await h.stock(page);
-    const ls = await h.lots(page);
-    expect(s.bags).toBe(56);
-    expect(ls.every(l => l.bags > 0 && l.jin > 0)).toBe(true);
-    expect(Math.abs(ls.reduce((a, l) => a + l.jin, 0) - s.jin)).toBeLessThan(1);
-    await expect(scr(page)).toContainText('✓ 与库存明细合计一致');
-  });
-  test('整批出清但重量差很多时，要写原因才能结转', async ({ page }) => {
-    await h.open(page);
-    await h.shipForm(page, 'direct');
-    await setVal(page, '#need-次果', 6);
-    await setVal(page, '#emp', 8200);
-    await setVal(page, '#ful', 9200);
-    await expect(scr(page)).toContainText('B-02');
-    await expect(page.locator('#scr [data-go="osign"]')).toBeDisabled();
-    await page.locator('#shipWhy').selectOption({ index: 1 });
-    await h.signShip(page);
-    await tab(page, 'wst');
-    await expect(scr(page)).toContainText('差异原因');
-  });
-});
-
 test.describe('D07 演示路线跳页', () => {
-  test('无效称重草稿跳到定价，不生成交接单，真实数据不变', async ({ page }) => {
+  test('无效称重草稿跳到定价，不生成车次，真实数据不变', async ({ page }) => {
     await h.open(page);
     await h.openWeigh(page, '符明');
     await setVal(page, '#gross', 100);
@@ -148,7 +54,7 @@ test.describe('D07 演示路线跳页', () => {
     await tab(page, 'prod');
     await expect(page.locator('#pvbar')).toBeHidden();
     await expect(scr(page)).not.toContainText('2,220');
-    await expect(page.locator('#scr .card.hot')).toHaveCount(1);
+    await expect(page.locator('#scr .card.hot')).toHaveCount(3);
     await tab(page, 'buy');
     await expect(scr(page)).toContainText('在场车辆（1）');
     await expect(page.locator('#scr .list.card li')).toHaveCount(6);
@@ -158,17 +64,17 @@ test.describe('D07 演示路线跳页', () => {
     await h.route(page, 'odoc');
     await expect(page.locator('#pvbar')).toContainText('预览');
     await expect(page.locator('#v')).toContainText('模拟签字');
-    expect((await h.stock(page)).bags).toBe(106);
+    expect((await h.stock(page)).dry).toBe(5055);
     await h.route(page, 'trace');
     await expect(page.locator('#tq option')).toHaveCount(1);
   });
-  for (const v of ['pick', 'settle', 'sign', 'price', 'doc', 'pay', 'close', 'gwh', 'gout', 'gst', 'prod', 'wh', 'wst', 'trace', 'oopen', 'osign', 'odoc', 'out', 'boss']) {
+  for (const v of ['pick', 'settle', 'sign', 'price', 'doc', 'pay', 'close', 'prod', 'lines', 'gst', 'wh', 'wst', 'trace', 'sopen', 'sale', 'out', 'oopen', 'osign', 'odoc', 'acc', 'fsign', 'boss']) {
     test(`直接跳到 ${v} 有内容、不改真实数据`, async ({ page }) => {
       const errs = await h.open(page);
       await h.route(page, v);
       await expect(scr(page).locator('h2, h3').first()).toBeVisible();
       const s = await h.stock(page);
-      expect(s).toEqual({ bags: 106, jin: 8485, green: 2696.6 });
+      expect(s).toEqual({ dry: 5055, green: 2986.6 });
       await tab(page, 'buy');
       await expect(page.locator('#scr .list.card li')).toHaveCount(6);
       expect(errs).toEqual([]);
@@ -206,7 +112,7 @@ test.describe('D05 签字', () => {
       await act(page, 'osign').click();
       await expect(page.locator('#sig')).toBeVisible();
       await expect(page.locator('#sigErr')).toContainText('签');
-      expect((await h.stock(page)).bags).toBe(106);
+      expect((await h.stock(page)).dry).toBe(5055);
     });
   }
   test('连续笔迹可以提交，凭证上看得到签名', async ({ page }) => {
@@ -256,34 +162,6 @@ test.describe('D15 回单金额', () => {
     await act(page, 'fixAmt').click();
     await tab(page, 'buy');
     await expect(li).toContainText('已付款');
-  });
-});
-
-test.describe('D03 选果交接', () => {
-  const cases = {
-    负重量: [['#w-0', '-5000']], 小数袋: [['#b-0', '1.5']], 有袋无重: [['#w-0', '0']], 有重无袋: [['#b-0', '0']], 非数字: [['#w-1', 'abc']], 负袋数: [['#b-1', '-2']],
-    空批次: [['#w-0', '0'], ['#b-0', '0'], ['#w-1', '0'], ['#b-1', '0'], ['#w-2', '0'], ['#b-2', '0'], ['#w-3', '0'], ['#b-3', '0']],
-  };
-  for (const [name, xs] of Object.entries(cases)) {
-    test(`${name}不能交接`, async ({ page }) => {
-      await h.open(page);
-      await tab(page, 'prod');
-      for (const [s, v] of xs) await setVal(page, s, v);
-      await act(page, 'lot').click();
-      await expect(page.locator('#scr [role="alert"]')).toBeVisible();
-      const s = await h.stock(page);
-      expect(s).toEqual({ bags: 106, jin: 8485, green: 2696.6 });
-      await expect(act(page, 'recv')).toHaveCount(0);
-    });
-  }
-  test('默认单签收后增加 12 袋、976 斤', async ({ page }) => {
-    await h.open(page);
-    await tab(page, 'prod');
-    await act(page, 'lot').click();
-    await tab(page, 'wh');
-    await act(page, 'recv').click();
-    const s = await h.stock(page);
-    expect([s.bags, s.jin]).toEqual([118, 9461]);
   });
 });
 
