@@ -4,19 +4,10 @@ const { expect, act, scr, tab, setVal } = h;
 
 test.describe('正常流程', () => {
   for (const ded of [{ mode: 'pct', v: 2 }, { mode: 'jin', v: 20 }]) {
-    test(`收购 980 斤、8,330 元，拆分后合计不变（扣杂${ded.mode === 'pct' ? ' 2%' : ' 20 斤'}）`, async ({ page }) => {
+    test(`收购 980 斤、8,330 元，金额和大写都对（扣杂${ded.mode === 'pct' ? ' 2%' : ' 20 斤'}）`, async ({ page }) => {
       await h.open(page);
       await h.weigh(page, '符明', { gross: 1710, tare: 1210, ded });
       await expect(page.locator('#v')).toContainText('980 斤');
-      await tab(page, 'gwh');
-      const car = page.locator('#scr .card.hot', { hasText: '符明' });
-      await car.locator('details').evaluate(d => { d.open = true; });
-      await car.locator('input').fill('180');
-      await car.locator('[data-act="gdir"]').click();
-      await tab(page, 'buy');
-      const row = page.locator('#scr li', { hasText: '符明' }).first();
-      await expect(row).toContainText('800 斤（估）');
-      await expect(row).toContainText('180 斤（估）');
       await h.price(page, '符明', 8.5);
       await expect(scr(page)).toContainText('¥ 8,330.00');
       await act(page, 'viewDoc').first().click();
@@ -38,16 +29,18 @@ test.describe('正常流程', () => {
     await act(page, 'inv').first().click();
     await expect(scr(page)).toContainText('示例 001');
   });
-  test('封炉、出库、验收、追溯、发票', async ({ page }) => {
+  test('进线、开始生产、装车、验收、追溯、发票', async ({ page }) => {
     await h.open(page);
     await tab(page, 'prod');
-    await act(page, 'seal').click();
-    await expect(scr(page)).toContainText('2号已封炉');
+    await act(page, 'feedAll').click();
+    await tab(page, 'lines');
+    await act(page, 'start').click();
+    await expect(scr(page)).toContainText('2号线 开始生产');
     await h.shipForm(page);
     await h.signShip(page);
     await page.locator('#scr [data-go="trace"]').click();
     await expect(scr(page)).toContainText('司机已签字');
-    await tab(page, 'out');
+    await tab(page, 'acc');
     const c = page.locator('#scr .card.hot').first();
     await c.locator('input[data-accept]').setInputFiles(h.PNG);
     await expect(c).toContainText('签收单已拍');
@@ -84,7 +77,7 @@ test.describe('正常流程', () => {
     const errs = await h.open(page);
     for (const e of ['S1', 'S2']) {
       await page.locator(`#ent [data-ent="${e}"]`).click();
-      for (const v of ['home', 'pick', 'settle', 'sign', 'price', 'doc', 'pay', 'close', 'gwh', 'gout', 'gst', 'prod', 'wh', 'wst', 'trace', 'oopen', 'osign', 'odoc', 'out', 'login', 'mysign', 'fsign', 'print', 'boss']) {
+      for (const v of ['home', 'pick', 'settle', 'sign', 'price', 'doc', 'pay', 'close', 'prod', 'lines', 'gst', 'wh', 'wst', 'trace', 'sopen', 'sale', 'out', 'oopen', 'osign', 'odoc', 'acc', 'login', 'mysign', 'fsign', 'print', 'boss']) {
         if (v === 'home') await tab(page, 'buy'); else await h.route(page, v);
         const o = await page.evaluate(() => { const s = document.querySelector('#scr'); return [s.scrollWidth - s.clientWidth, document.documentElement.scrollWidth - innerWidth]; });
         expect(Math.max(...o), `${e} ${v}`).toBeLessThanOrEqual(0);

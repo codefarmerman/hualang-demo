@@ -20,31 +20,28 @@ const open = async (page, at) => {
   return errors;
 };
 const num = s => Number(String(s).replace(/[,，]/g, '').replace('−', '-'));
-// 两个仓库里还分入库、出库、库存三块：先点底部标签，再点这一块
-const HUB = { gout: 'gwh', gst: 'gwh', out: 'wh', wst: 'wh' };
+// 一个标签下面还分几块：先点底部标签，再点这一块
+const HUB = { lines: 'prod', gst: 'prod', out: 'wh', wst: 'wh', acc: 'sale', price: 'boss', fsign: 'boss' };
 const tab = async (page, k) => {
   await page.locator(`#tabs button[data-tab="${HUB[k] || k}"]`).click();
-  if (HUB[k]) await page.locator(`#scr .seg [data-go="${k}"]`).click();
+  if (HUB[k]) await page.locator(`#scr .wseg [data-go="${k}"]`).click();
 };
 const route = (page, v) => page.locator(`#route button[data-route="${v}"]`).click();
 const act = (page, a, extra = '') => page.locator(`#scr [data-act="${a}"]${extra}`);
 const scr = page => page.locator('#scr');
 
 const kpi = async (page, label) => num(await page.locator('#scr .kpi > div', { hasText: label }).first().locator('b').innerText().then(t => t.replace(/[^\d.,−-]/g, '')));
-// 仓库的真实库存：袋、斤
+// 虚拟青果仓还没进线的、干果仓的统货（斤）
 const stock = async page => {
-  await tab(page, 'gwh');
-  const green = await kpi(page, '青果仓库（斤）');
+  await tab(page, 'prod');
+  const green = await kpi(page, '虚拟青果仓（斤）');
   await tab(page, 'wst');
-  return { bags: await kpi(page, '干果成品（袋）'), jin: await kpi(page, '干果成品（斤）'), green };
+  return { dry: await kpi(page, '干果统货（斤）'), green };
 };
+// 干果仓逐批剩多少
 const lots = async page => {
-  await page.locator('#scr details', { hasText: '按选果批和库位展开' }).evaluate(d => { d.open = true; });
-  return page.locator('#scr details', { hasText: '按选果批和库位展开' }).locator('tbody tr').evaluateAll(rs => rs.map(r => {
-    const c = [...r.cells].map(x => x.textContent);
-    const n = s => Number(s.replace(/,/g, ''));
-    return { loc: c[2], grade: c[1], bags: n(c[3]), jin: n(c[4]) };
-  }));
+  await tab(page, 'wst');
+  return page.locator('#scr .card', { hasText: '现有统货' }).locator('tbody tr').evaluateAll(rs => rs.map(r => [r.cells[1].textContent, Number(r.cells[3].textContent.replace(/,/g, ''))]));
 };
 const setVal = async (page, sel, v) => { await page.locator(sel).fill(String(v)); };
 
@@ -104,10 +101,22 @@ const price = async (page, name, v) => {
   await card.locator('input[id^="pr-"]').fill(String(v));
   await card.locator('[data-act="price"]').click();
 };
-const shipForm = async (page, kind) => {
+// 销售开单：items 是 [[等级, 斤, 单价], ...]
+const sell = async (page, cust, items) => {
+  await tab(page, 'sale');
+  await act(page, 'soNew').click();
+  await setVal(page, '#socust', cust);
+  for (let i = 0; i < items.length; i++) {
+    if (i) await act(page, 'soAdd').click();
+    await page.locator(`#so-g-${i}`).selectOption(items[i][0]);
+    await setVal(page, `#so-j-${i}`, items[i][1]);
+    await setVal(page, `#so-p-${i}`, items[i][2]);
+  }
+};
+// 干果仓装车过磅页，默认装第一张等装车的销售单
+const shipForm = async (page, cust) => {
   await tab(page, 'out');
-  if (kind === 'direct') await act(page, 'shipDirect').click();
-  else await act(page, 'ship').first().click();
+  await (cust ? page.locator('#scr .card', { hasText: cust }).locator('[data-act="ship"]') : act(page, 'ship')).first().click();
   await act(page, 'shipSample').click();
 };
 const signShip = async page => {
@@ -116,4 +125,4 @@ const signShip = async page => {
   await act(page, 'osign').click();
 };
 
-module.exports = { ready, saved, PNG, BROKEN, open, num, tab, route, act, scr, kpi, stock, lots, setVal, draw, tapSig, arrive, openWeigh, weigh, price, shipForm, signShip, expect };
+module.exports = { ready, saved, sell, PNG, BROKEN, open, num, tab, route, act, scr, kpi, stock, lots, setVal, draw, tapSig, arrive, openWeigh, weigh, price, shipForm, signShip, expect };
