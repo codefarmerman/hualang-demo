@@ -1,8 +1,15 @@
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { expect } = require('@playwright/test');
+const base = require('@playwright/test');
+const { expect } = base;
 
-const PAGE = pathToFileURL(path.join(__dirname, '..', 'index.html')).href;
+// 每条测试结束时统一检查：页面脚本不能报错
+const test = base.test.extend({ page: async ({ page }, use) => { const errs = []; page.on('pageerror', e => errs.push(String(e))); await use(page); expect(errs, '页面脚本报错').toEqual([]); } });
+
+// 默认测仓库里的页面；DEMO_URL 可以指到线上地址或别的版本
+const PAGE = process.env.DEMO_URL || pathToFileURL(path.join(__dirname, '..', 'index.html')).href;
+// 没指定时间就固定在今天 22:30：比初始数据里的车都晚，离零点又远，半夜跑测试不会碰上换日
+const TODAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date());
 // 1×1 的虚构图片
 const PNG = { name: 'ok.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') };
 const BROKEN = { name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('not an image') };
@@ -11,8 +18,8 @@ const BROKEN = { name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from(
 const ready = page => page.waitForFunction(() => document.documentElement.dataset.ready === '1');
 // 进度写完才算保存好，测试里关页面之前等一下
 const saved = page => page.waitForFunction(() => document.documentElement.dataset.saving === '0');
-const open = async (page, at) => {
-  if (at) await page.clock.install({ time: new Date(at) });
+const open = async (page, at = `${TODAY}T22:30:00+08:00`) => {
+  await page.clock.install({ time: new Date(at) });
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   await page.goto(PAGE);
@@ -21,11 +28,13 @@ const open = async (page, at) => {
 };
 const num = s => Number(String(s).replace(/[,，]/g, '').replace('−', '-'));
 // 一个标签下面还分几块：先点底部标签，再点这一块
-const HUB = { lines: 'prod', gst: 'prod', out: 'wh', wst: 'wh', acc: 'sale', price: 'boss', fsign: 'boss' };
+const HUB = { lines: 'prod', gst: 'prod', out: 'wh', wst: 'wh', acc: 'sale', price: 'boss', fsign: 'boss', inv: 'print' };
 const tab = async (page, k) => {
   await page.locator(`#tabs button[data-tab="${HUB[k] || k}"]`).click();
   if (HUB[k]) await page.locator(`#scr .wseg [data-go="${k}"]`).click();
 };
+// 要"再点一次"确认的地方，两次之间得隔半秒以上（防手抖连点）
+const beat = page => page.clock.runFor(600);
 const route = (page, v) => page.locator(`#route button[data-route="${v}"]`).click();
 const act = (page, a, extra = '') => page.locator(`#scr [data-act="${a}"]${extra}`);
 const scr = page => page.locator('#scr');
@@ -101,6 +110,8 @@ const price = async (page, name, v) => {
   await card.locator('input[id^="pr-"]').fill(String(v));
   await card.locator('[data-act="price"]').click();
 };
+// 初始数据里林春那车签了过磅确认、等老板定价；要收工、要全部付款的测试先把它定了
+const priceSeed = page => price(page, '林春', 8.6);
 // 销售开单：items 是 [[等级, 斤, 单价], ...]
 const sell = async (page, cust, items) => {
   await tab(page, 'sale');
@@ -125,4 +136,4 @@ const signShip = async page => {
   await act(page, 'osign').click();
 };
 
-module.exports = { ready, saved, sell, PNG, BROKEN, open, num, tab, route, act, scr, kpi, stock, lots, setVal, draw, tapSig, arrive, openWeigh, weigh, price, shipForm, signShip, expect };
+module.exports = { test, beat, ready, saved, sell, PNG, BROKEN, open, num, tab, route, act, scr, kpi, stock, lots, setVal, draw, tapSig, arrive, openWeigh, weigh, price, priceSeed, shipForm, signShip, expect };

@@ -1,4 +1,4 @@
-const { test } = require('@playwright/test');
+const { test } = require('./helpers');
 const h = require('./helpers');
 const { expect, act, scr, tab, setVal } = h;
 
@@ -20,7 +20,8 @@ test.describe('D10 批量定价', () => {
       await page.locator('#scr .card.hot', { hasText: '符明' }).locator('input[type="checkbox"]').uncheck();
       await act(page, 'priceBulk').click();
       await expect(al).toContainText('陈建');
-      await expect(page.locator('input[id^="pk-t-"]')).toHaveCount(2);
+      await expect(page.locator('input[id^="pk-t-"]')).toHaveCount(3);
+      await h.beat(page);
       await act(page, 'priceBulk').click();
       await expect(page.locator('input[id^="pk-t-"]')).toHaveCount(1);
     });
@@ -31,7 +32,7 @@ test.describe('D10 批量定价', () => {
       await h.weigh(page, '符明');
       await h.price(page, '符明', v);
       await expect(page.locator('#scr [role="alert"]')).toContainText('单价');
-      await expect(act(page, 'price')).toHaveCount(1);
+      await expect(act(page, 'price')).toHaveCount(2);
     });
   }
 });
@@ -102,6 +103,7 @@ test.describe('D13 收工后又有新业务', () => {
   test('旧附件包标为过期，处理完重新生成第 2 版', async ({ page }) => {
     await h.open(page);
     const close = async () => { await tab(page, 'buy'); await page.locator('#scr [data-go="close"]').click(); };
+    await h.priceSeed(page);
     await h.weigh(page, '符明');
     await h.price(page, '符明', 8.6);
     await close();
@@ -141,6 +143,7 @@ test.describe('D18 零点切日', () => {
     expect(await h.kpi(page, '收购车次')).toBe(7);
     // 昨天没定价的车还在待定价里；昨天还能收工
     await h.price(page, '符明', 8.6);
+    await h.priceSeed(page);
     await page.locator('#daybar button').click();
     await expect(scr(page).locator('h2')).toContainText(d0);
     await act(page, 'closeDay').click();

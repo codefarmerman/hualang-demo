@@ -1,10 +1,11 @@
 // 代码审查时发现的边界情况
-const { test } = require('@playwright/test');
+const { test } = require('./helpers');
 const h = require('./helpers');
 const { expect, act, scr, tab, setVal } = h;
 
 test('D18 收工页开着过了零点，点收工仍然收的是页面上那一天', async ({ page }) => {
   await h.open(page, '2026-12-15T23:50:00+08:00');
+  await h.priceSeed(page);
   await h.weigh(page, '符明');
   await h.price(page, '符明', 8.6);
   await tab(page, 'buy');

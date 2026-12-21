@@ -1,5 +1,5 @@
 // 账号登录、电子签名、厂长签字、财务打印
-const { test } = require('@playwright/test');
+const { test } = require('./helpers');
 const h = require('./helpers');
 const { expect, act, scr, tab, route } = h;
 
@@ -34,7 +34,7 @@ test.describe('账号', () => {
     await expect(page.locator('#scr input[id^="pr-"]')).toHaveCount(0);
     await act(page, 'login', '[data-k="boss"]').click();
     await expect(who(page)).toContainText('郑文海');
-    await expect(page.locator('#scr input[id^="pr-"]')).toHaveCount(1);
+    await expect(page.locator('#scr input[id^="pr-"]')).toHaveCount(2); // 初始的林春，加刚称的符明
   });
   test('同一页里别的岗位的按钮点不动，数据不变', async ({ page }) => {
     await h.open(page);
@@ -132,8 +132,8 @@ test.describe('厂长签字', () => {
     await login(page, 'boss');
     await page.locator('#scr .card [data-go="fsign"]').click();
     const boxes = page.locator('#scr input[data-fs]');
-    await expect(boxes).toHaveCount(2);
-    await page.locator('#scr li', { hasText: '干果入库单' }).locator('input[data-fs]').uncheck();
+    await expect(boxes).toHaveCount(4); // 初始数据里昨天的两张，加今天的两张
+    await page.locator('#scr li', { hasText: '干果入库单' }).first().locator('input[data-fs]').uncheck();
     await act(page, 'fsSign').click();
     await expect(boxes).toHaveCount(1);
     await tab(page, 'print');
@@ -143,6 +143,7 @@ test.describe('厂长签字', () => {
   test('厂长没签不影响付款和收工，收工页提醒', async ({ page }) => {
     await h.open(page);
     await twoDocs(page);
+    await h.priceSeed(page);
     await h.weigh(page, '符明');
     await h.price(page, '符明', 8.5);
     await tab(page, 'pay');

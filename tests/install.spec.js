@@ -1,5 +1,5 @@
 // 装到 iPhone 主屏幕：图标、全屏、断网能打开、记住演示进度
-const { test } = require('@playwright/test');
+const { test } = require('./helpers');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -10,7 +10,8 @@ const ROOT = path.join(__dirname, '..');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 // 主屏幕、离线缓存、保存进度都要用 http 打开，file:// 不行；这里起一个只读的本地服务
 // slow：首页晚 6 秒才给；mark：在首页末尾加一个记号，模拟发布了新版
-let server, BASE, slow = 0, mark = '';
+// bump：把页面脚本改一个字，模拟演示页发了新版
+let server, BASE, slow = 0, mark = '', bump = false;
 test.beforeAll(async () => {
   server = http.createServer((req, res) => {
     const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -18,7 +19,7 @@ test.beforeAll(async () => {
     if (!f.startsWith(ROOT) || f.includes('node_modules') || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
     const send = () => {
       res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-      if (f.endsWith('index.html') && mark) res.end(fs.readFileSync(f, 'utf8').replace('</body>', `<i hidden id="ver">${mark}</i></body>`)); else fs.createReadStream(f).pipe(res);
+      if (f.endsWith('index.html') && (mark || bump)) res.end(fs.readFileSync(f, 'utf8').replace('</body>', mark ? `<i hidden id="ver">${mark}</i></body>` : '</body>').replace('const LINE_N=8,', bump ? 'const  LINE_N=8,' : 'const LINE_N=8,')); else fs.createReadStream(f).pipe(res);
     };
     if (f.endsWith('index.html') && slow) setTimeout(send, slow); else send();
   });
@@ -148,6 +149,22 @@ test.describe('记住演示进度', () => {
     await page.reload();
     await h.ready(page);
     expect(await h.kpi(page, '今日车次')).toBe(6);
+  });
+  test('演示页真的换了新版（脚本变了），刷新以后从初始数据开始', async ({ page }) => {
+    await openHttp(page);
+    await h.weigh(page, '符明');
+    await h.saved(page);
+    await page.reload();
+    await h.ready(page);
+    await tab(page, 'buy');
+    expect(await h.kpi(page, '今日车次')).toBe(7);
+    bump = true;
+    try {
+      await page.reload();
+      await h.ready(page);
+      await tab(page, 'buy');
+      expect(await h.kpi(page, '今日车次')).toBe(6);
+    } finally { bump = false; }
   });
   test('看演示路线里的预览时关掉，再打开不会停在预览里，示例数据也不会混进来', async ({ page }) => {
     await openHttp(page);

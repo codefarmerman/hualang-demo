@@ -1,4 +1,4 @@
-const { test } = require('@playwright/test');
+const { test } = require('./helpers');
 const h = require('./helpers');
 const { expect, act, scr, tab } = h;
 const axe = require.resolve('axe-core/axe.min.js');

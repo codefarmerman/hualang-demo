@@ -1,5 +1,5 @@
 // 2026-12 实地确认的流程：地磅 → 生产（虚拟青果仓、8 条线）→ 干果仓（统货）→ 销售（填等级和价格）→ 老板 → 出纳 → 财务
-const { test } = require('@playwright/test');
+const { test } = require('./helpers');
 const h = require('./helpers');
 const { expect, act, scr, tab, setVal, route } = h;
 
@@ -198,10 +198,12 @@ test.describe('生产', () => {
     await line(page, '1号线').locator('input').fill('310');
     await go('1号线');
     await expect(alert(page)).toContainText('7.8%');
+    await h.beat(page);
     await go('1号线');
     await expect(line(page, '1号线')).toContainText('空闲');
     await out(page, '4号线', 1000);
     await expect(alert(page)).toContainText('还没到 3 天半');
+    await h.beat(page);
     await go('4号线');
     await expect(line(page, '4号线')).toContainText('空闲');
   });
@@ -271,6 +273,9 @@ test.describe('销售和出库', () => {
     await expect(act(page, 'soEdit')).toHaveCount(0);
     await h.sell(page, '示例客户乙', [['泡果', 100, 20]]);
     await act(page, 'soSave').click();
+    await act(page, 'soDel').click();
+    await expect(alert(page)).toContainText('再点一次');
+    await h.beat(page);
     await act(page, 'soDel').click();
     await expect(scr(page)).toContainText('没有等装车的销售单');
   });

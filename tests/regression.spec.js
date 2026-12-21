@@ -1,4 +1,4 @@
-const { test } = require('@playwright/test');
+const { test } = require('./helpers');
 const h = require('./helpers');
 const { expect, act, scr, tab, setVal } = h;
 
@@ -25,6 +25,8 @@ test.describe('正常流程', () => {
     await card.locator('[data-act="paid"]').click();
     await expect(scr(page)).toContainText('回单金额核对一致');
     await expect(scr(page)).toContainText('不是卖货人本人');
+    await expect(page.locator('input[id^="inv-"]')).toHaveCount(0); // 发票号由会计在财务页回填
+    await tab(page, 'inv');
     await page.locator('input[id^="inv-"]').first().fill('示例 001');
     await act(page, 'inv').first().click();
     await expect(scr(page)).toContainText('示例 001');
@@ -45,6 +47,7 @@ test.describe('正常流程', () => {
     await c.locator('input[data-accept]').setInputFiles(h.PNG);
     await expect(c).toContainText('签收单已拍');
     await c.locator('[data-act="accept"]').click();
+    await tab(page, 'inv');
     await page.locator('input[id^="sinv-"]').fill('示例 002');
     await act(page, 'sinv').click();
     await expect(scr(page)).toContainText('示例 002');
