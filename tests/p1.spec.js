@@ -1,4 +1,4 @@
-const { test } = require('@playwright/test');
+const { test } = require('./helpers');
 const h = require('./helpers');
 const { expect, act, scr, tab, setVal } = h;
 
@@ -168,6 +168,7 @@ test.describe('D15 回单金额', () => {
 test.describe('D08 磅单缺号', () => {
   test('先 13128 后补 13127，缺号消失', async ({ page }) => {
     await h.open(page);
+    await h.priceSeed(page);
     await h.weigh(page, '符明', { no: 13128 });
     await h.price(page, '符明', 8.6);
     await tab(page, 'buy');
@@ -229,7 +230,7 @@ test.describe('D09 每日抽查', () => {
       await act(page, 'auditNew').click();
     }
     const all = await month(page);
-    expect(all[0]).toBe(base[0] + 6);
+    expect(all[0]).toBe(base[0] + 5); // 初始数据里定了价的有 5 车
     expect(all[1]).toBe(one[1]);
     await act(page, 'auditFix').click();
     await expect(scr(page)).toContainText('疑问已解决');
