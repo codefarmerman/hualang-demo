@@ -131,6 +131,25 @@ test.describe('记住演示进度', () => {
     await reload(page);
     expect(await h.kpi(page, '今日车次')).toBe(6);
   });
+  test('关掉再打开，登录的账号和厂都还在，照样切不到另一个厂', async ({ page }) => {
+    await openHttp(page);
+    await page.locator('#who [data-go="login"]').click();
+    await page.locator('#ent [data-ent="S2"]').click();
+    await act(page, 'login', '[data-k="wh"]').click();
+    await reload(page);
+    await expect(page.locator('#who')).toContainText('李建国');
+    await expect(page.locator('#ent [data-ent="S2"]')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#ent [data-ent="S1"]').click();
+    await expect(page.locator('#scr [role="alert"]')).toContainText('只管');
+    await expect(page.locator('#ent [data-ent="S2"]')).toHaveAttribute('aria-pressed', 'true');
+    // 停在登录页切了厂就关掉：再打开还是进不去
+    await page.locator('#who [data-go="login"]').click();
+    await page.locator('#ent [data-ent="S1"]').click();
+    await reload(page);
+    await page.locator('#tabs button[data-tab="wh"]').click();
+    await expect(page.locator('#scr h2')).toHaveText('选一个账号登录');
+    await expect(page.locator('#scr [role="alert"]')).toContainText('进不了一厂');
+  });
   test('换了一天再打开，用今天的初始数据，并说明原因', async ({ page }) => {
     await openHttp(page, '2026-12-17T20:00:00+08:00');
     await h.weigh(page, '符明');
