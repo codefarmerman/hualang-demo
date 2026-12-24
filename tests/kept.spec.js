@@ -274,8 +274,8 @@ test('磅上有车时，演示路线不会跳去给别的车签字', async ({ pa
   expect(await page.evaluate(() => self.yard.onsite().filter(c => c.st === 'read').length)).toBe(1);
 });
 
-// ---- 演示数据的行情（用户 2026-12-24：定价一般在 10～40 元） ----
-test('收购单价都在每斤 10～40 元，报表里以前的日子也一样；干果卖价高过青果成本', async ({ page }) => {
+// ---- 演示数据的行情（用户 2026-12-24：收购定价一般在 10～40 元，干果售价 80～200 元） ----
+test('收购单价都在每斤 10～40 元，报表里以前的日子也一样；干果售价在每斤 80～200 元，高过青果成本', async ({ page }) => {
   await h.open(page);
   for (const e of [0, 1]) {
     await as(page, 'boss', e);
@@ -286,6 +286,7 @@ test('收购单价都在每斤 10～40 元，报表里以前的日子也一样�
     expect(r.mn).toBeGreaterThanOrEqual(10);
     expect(r.mx).toBeLessThanOrEqual(40);
     for (const p of r.now) { expect(p).toBeGreaterThanOrEqual(10); expect(p).toBeLessThanOrEqual(40); }
+    for (const p of r.sold) { expect(p).toBeGreaterThanOrEqual(80); expect(p).toBeLessThanOrEqual(200); }
     expect(r.low).toBeGreaterThan(r.cost);
   }
   expect(await led(page, F => F.s().pays.every(b => b.amt === F.cents(F.sum(b.nos, n => F.amt(F.s().tickets.find(t => t.no === n))))))).toBe(true);

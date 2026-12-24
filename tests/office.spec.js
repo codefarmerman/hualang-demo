@@ -98,13 +98,13 @@ test.describe('到货验收', () => {
     await dock(page, '先登记，签收单后补');
     const r = await led(page, F => { const s = F.s().ships.find(s => s.cust === '湖南某食品厂'), g = F.byGrade([s]); return [F.netOf(s), F.shipAmt(s), F.sum(g, x => x.jin), F.sum(g, x => x.amt), g.map(x => [x.c, Math.round(x.jin * 100) / 100])]; });
     expect(r[0]).toBe(1191);
-    expect(r[1]).toBe(125253.5);
+    expect(r[1]).toBe(165747.5);
     expect(r[2]).toBeCloseTo(1191, 6);
-    expect(r[3]).toBeCloseTo(125253.5, 6);
+    expect(r[3]).toBeCloseTo(165747.5, 6);
     expect(r[4]).toEqual([['白上', 496.25], ['三开', 694.75]]);
     await job(page, '湖南某食品厂');
     await expect(main(page)).toContainText('1,191 斤');
-    await expect(main(page)).toContainText('125,253.50');
+    await expect(main(page)).toContainText('165,747.50');
     await dock(page, '补签收单');
     await expect(err(page)).toHaveClass(/todo/);
     await tap(page, '[data-do="sample"]');

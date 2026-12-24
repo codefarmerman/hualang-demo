@@ -214,6 +214,17 @@ test.describe('到场和离场', () => {
     await expect(h1(page)).toContainText('林春');
     expect(await page.evaluate(() => self.yard.onsite().length)).toBe(2);
   });
+  test('填完皮重马上去填磅单号，光标不会被拉回皮重', async ({ page }) => {
+    await h.open(page);
+    await h.toForm(page);
+    await h.tare(page);
+    const r = await page.evaluate(() => new Promise(done => {
+      const $ = s => document.querySelector(s);
+      $('#tare').focus(); $('#no').focus();
+      setTimeout(() => done(document.activeElement.id), 50);
+    }));
+    expect(r).toBe('no');
+  });
   test('几辆车同时在场，各录各的，不会串', async ({ page }) => {
     await h.open(page);
     await h.arrive(page, '林春');

@@ -55,7 +55,8 @@ const fresh=Y.fresh;Y.fresh=()=>{fresh();last='';app.dataset.dock='';busy=false}
 const form=$('#form');
 form.addEventListener('input',e=>{const k={gross:'gross',tare:'tare',dv:'dv',qc:'by',no:'no'}[e.target.id];if(k){d[k]=e.target.value;if(k==='no'){d.fok=$('#fok').checked=false;d.auto=false}}if(e.target.id==='fok')d.fok=e.target.checked;
  if(!busy){const w=$('h1').textContent;refresh();if(k==='tare'&&w)app.dataset.dock='settle'}});
-form.addEventListener('focusin',e=>{if(['gross','tare','dv'].includes(e.target.id)&&!e.target.readOnly)setTimeout(()=>e.target.select?.(),0)});
+// 光标已经去了别的格就不再全选：Safari 里全选会把光标拉回来，磅单号会打进皮重
+form.addEventListener('focusin',e=>{if(['gross','tare','dv'].includes(e.target.id)&&!e.target.readOnly)setTimeout(()=>{if(document.activeElement===e.target)e.target.select()},0)});
 form.addEventListener('focusout',e=>{if(['gross','tare'].includes(e.target.id)){const v=num(e.target.value);if(v>0)d[e.target.id]=v}setTimeout(fields,0)});
 form.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input:not([type=checkbox])'))e.target.blur()});
 form.addEventListener('change',e=>{const k=e.target.dataset.file,f=e.target.files?.[0];if(!k||!f)return;e.target.value='';const mine=d;Y.photo(f,`${name()} ${k}`).then(u=>{mine.pic[k]=u;if(k==='磅单')mine.auto=false;Y.save();if(mine===d&&app.dataset.view==='settle'){pics();refresh()}}).catch(Y.badPhoto)});

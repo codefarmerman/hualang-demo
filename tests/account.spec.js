@@ -95,7 +95,7 @@ test('看别的岗位时能点开看明细，但里面没有能办事的按钮',
     if (await page.locator('#sheet.on').count()) await page.keyboard.press('Escape'); else { await h.dock(page, '返回'); await expect(h.sub(page)).toContainText('只看'); }
   };
   await look('prod', 'line', '可以出料');
-  await look('sale', 'order', '每斤 112.00');
+  await look('sale', 'order', '每斤 150.00');
   await look('sale', 'sold', '装车实重');
   await look('cash', 'pay', '出纳还没登记回单');
   await look('store', 'doc', '出干率');
@@ -137,7 +137,7 @@ test('打印出来的凭证也按岗位遮价：收购价给厂长、出纳、�
     const r = await page.evaluate(k => { const Y = self.yard; Y.setMe(k, 0); const d = t => Y.flow.docs().find(x => x.k === t); return [Y.voucher(d('qg')), Y.voucher(d('ck'))]; }, k);
     expect(/¥/.test(r[0]), `${k} 看结算单`).toBe(BUY.includes(k));
     expect(/本账号不显示/.test(r[0])).toBe(!BUY.includes(k));
-    expect(/118\.00/.test(r[1]), `${k} 看出库单`).toBe(SALE.includes(k));
+    expect(/180\.00/.test(r[1]), `${k} 看出库单`).toBe(SALE.includes(k));
   }
   await page.evaluate(() => self.yard.setMe('scale', 0));
 });
@@ -147,7 +147,7 @@ test('销售看不到收购价，出纳看不到售价', async ({ page }) => {
   await as(page, 'sale');
   expect(await main(page).innerText()).not.toMatch(/林春|8\.60|8\.80/);
   await as(page, 'cash');
-  expect(await main(page).innerText()).not.toMatch(/食品厂|商贸行|118\.00/);
+  expect(await main(page).innerText()).not.toMatch(/食品厂|商贸行|180\.00/);
 });
 
 test('一个账号只管自己的厂；厂长和全部岗位可以切，切了各看各的数', async ({ page }) => {
