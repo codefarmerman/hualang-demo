@@ -4,7 +4,7 @@ const { test, expect, tap, dock, sheet, job, as, h1, main, led, fill } = h;
 
 const line = (page, k) => page.locator(`#post [data-do="line:${k}"]`);
 const feed = async (page, no, k) => { await tap(page, `#post [data-do="pick:${no}"]`); await tap(page, `#sheet [data-do="feed:${no},${k}"]`); };
-const balanced = page => led(page, F => { const g = F.green(), d = F.dryDay(); return Math.abs(g.open + g.inn + g.back - g.out - g.end) < 0.06 && Math.abs(d.open + d.inn - d.out - F.stock()) < 0.06; });
+const balanced = page => led(page, F => { const g = F.green(), d = F.dryDay(); return Math.abs(g.open + g.inn + g.back + g.fix - g.out - g.end) < 0.06 && Math.abs(d.open + d.inn - d.out - F.stock()) < 0.06; });
 
 test.describe('进线和生产', () => {
   test.beforeEach(async ({ page }) => { await h.open(page); });
@@ -171,13 +171,19 @@ test.describe('装车出库', () => {
     await dock(page);
     expect(await led(page, F => F.s().ships.length)).toBe(2);
   });
-  test('容许的差以内多装一点，能卖的数也不会变成负数', async ({ page }) => {
+  test('2% 以内的多装，也不能占别的销售单订的货；没人订时照常能多装', async ({ page }) => {
     await h.open(page);
     await led(page, F => F.saveOrder({ cust: '另一家', items: [{ g: '优4', jin: 2198, p: 28 }] }));
     await as(page, 'wh');
     await h.loadUp(page, '湘潭', { full: 8708 });
+    await expect(page.locator('#sh')).toContainText('别的销售单已经订了');
+    await dock(page);
+    expect(await led(page, F => F.ship(F.s().orders[0], { net: 1016, empty: 8200, full: 8708 }))).toBeFalsy();
+    expect(await led(page, F => F.s().ships.length)).toBe(2);
+    await led(page, F => F.dropOrder(F.s().orders.find(o => o.cust === '另一家').id));
+    await page.evaluate(() => self.yard.ui.refresh());
     await h.shipOff(page);
-    expect(await led(page, F => F.canSell())).toBe(0);
+    expect(await led(page, F => F.s().ships.length)).toBe(3);
   });
   for (const [k, name, label] of [['driver', '司机', '还差司机'], ['plate', '车牌', '还差车牌'], ['no', '磅单号', '还差磅单号']]) {
     test(`${name}空白不能签字`, async ({ page }) => {

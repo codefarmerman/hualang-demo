@@ -236,7 +236,7 @@ test.describe('到场和离场', () => {
   test('未成交离场要再确认一次，点错了可以撤销', async ({ page }) => {
     await h.open(page);
     await tap(page, '#sub [data-a="leave"]');
-    await expect(page.locator('#sheet')).toContainText('没成交就走');
+    await expect(page.locator('#sheet')).toContainText('未成交离场');
     await h.sheet(page, '再等等');
     await expect(h1(page)).toHaveText('符明在等过磅');
     await tap(page, '#sub [data-a="leave"]');

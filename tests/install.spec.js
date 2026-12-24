@@ -156,6 +156,42 @@ test.describe('记住演示进度', () => {
       await expect(page.locator('#toast')).toContainText('更新');
     } finally { bump = false; }
   });
+  for (const old of [false, true]) test(`同时开两个页面：后动的那页不会冲掉先办的，会换成最新的${old ? '（收不到通知的旧浏览器）' : ''}`, async ({ page, context }) => {
+    if (old) await context.addInitScript(() => { delete window.BroadcastChannel; });
+    await openHttp(page);
+    const b = await context.newPage();
+    await openHttp(b);
+    await as(page, 'cash');
+    await h.dock(page, '截单');
+    await h.sheet(page, '确认截单');
+    await h.saved(page);
+    const n = await led(page, F => F.s().pays.length);
+    await b.bringToFront();
+    // 有的浏览器收不到另一页的通知，要等自己动一下、存的时候才发现；所以点到载入为止
+    await expect(async () => {
+      await b.locator('body').click({ position: { x: 5, y: 5 }, timeout: 2000 }).catch(() => {});
+      expect(await b.evaluate(() => document.documentElement.dataset.ready === '1' && self.yard.flow.s().pays.length).catch(() => 0)).toBe(n);
+    }).toPass({ timeout: 20000 });
+    await h.saved(b);
+    await page.bringToFront();
+    // 另一页动过以后这一页也会自己载入，和手动刷新撞上不算错
+    await page.reload().catch(() => page.waitForLoadState());
+    await h.ready(page);
+    expect(await led(page, F => F.s().pays.length)).toBe(n);
+  });
+  test('另一个窗口只是点一下，没改东西，这个窗口填到一半的不会丢', async ({ page, context }) => {
+    await openHttp(page);
+    const b = await context.newPage();
+    await openHttp(b);
+    await b.locator('body').click({ position: { x: 5, y: 5 } });
+    await h.saved(b);
+    await page.bringToFront();
+    await page.evaluate(() => { self.same = 1; });
+    await page.locator('body').click({ position: { x: 5, y: 5 } });
+    await h.saved(page);
+    expect(await page.evaluate(() => self.same)).toBe(1);
+    await expect(page.locator('#toast')).not.toContainText('别的窗口');
+  });
   test('存下的东西坏了，也能从初始数据打开', async ({ page }) => {
     await openHttp(page);
     await h.weigh(page);

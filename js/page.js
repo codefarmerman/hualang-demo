@@ -58,11 +58,11 @@ const VIEW={
  unload:c=>Y.halfOf(c)?[`${c.s.name}这车没录完`,`<span>${Y.halfOf(c)}</span>${AWAY}`,[NEW,['go','resume','接着录这车']]]:[`${c.s.name}在卸货`,`<span>毛重 ${fx(c.gross)} 公斤</span>${AWAY}`,[NEW,['go','resume','接着录皮重']]],
  unsigned:c=>[`${c.s.name}还没签字`,`<span>${f1(c.t.jin)} 斤，等${c.s.name}签过磅确认</span>`,[NEW,['go','sign',`请${c.s.name}签字`]]],
  done:c=>['磅上没有车',`<span>${c.s.name} ${f1(c.t.jin)} 斤，已签字离场</span>`,more()],
- gone:c=>['磅上没有车',`<span>${c.s.name} ${Y.ago(c.at)}到场，未成交离场</span><button class="lnk" data-a="undo">撤销</button>`,more()]};
-const say=(h,sub,now)=>{const a=$('h1'),c=$('#sub'),fill=()=>{a.textContent=h;c.innerHTML=sub;a.classList.remove('out');c.classList.remove('out')};
+ gone:c=>['磅上没有车',`<span>${c.s.name} ${Y.ago(c.at)}到场，${c.void?'磅单已作废，离场':'未成交离场'}</span>${c.void?'':'<button class="lnk" data-a="undo">撤销</button>'}`,more()]};
+const say=(h,sub,now)=>{const a=$('h1'),c=$('#sub'),fill=()=>{a.textContent=h;a.classList.toggle('long',h.length>16);c.innerHTML=sub;a.classList.remove('out');c.classList.remove('out')};
  clearTimeout(say.t);if(now||still)fill();else{a.classList.add('out');c.classList.add('out');say.t=setTimeout(fill,180)}};
 const set=(s,now)=>{state=s;if(s!=='drive')car.st=s;const [h,sub,b]=VIEW[s](car);say(h,sub,now);
- $('#dock').innerHTML=b.map(([k,act,t,off])=>`<button class="btn ${k}" data-a="${act}"${off?' disabled':''}>${t}</button>`).join('');$('#end').disabled=s==='drive';Y.tally();queue();Y.save()};
+ $('#dock').innerHTML=b.map(([k,act,t,off])=>`<button class="btn ${k}" data-a="${act}"${off?' disabled':''}>${t}</button>`).join('');$('#end').disabled=s==='drive';Y.tally();queue();now||refocus();Y.save()};
 const buzz=()=>{try{navigator.vibrate?.(12)}catch{}};
 
 // 车轴压上磅，读数才起来
@@ -78,29 +78,38 @@ const load=v=>{full=v;draw()};
 const spot=c=>c.st==='wait'?{s:c.k.wait||0,c:0}:c.st==='read'?{s:TRAVEL,c:1}:{s:18,c:1};
 const fade=async v=>{$('#truck').classList.toggle('off',v);if(!still)await new Promise(r=>setTimeout(r,v?170:0))};
 // 换车、换屏没完成前不接受点击，否则手快时会把一辆车的数记到另一辆名下
-let holds=0;const hold=f=>async(...a)=>{holds++;try{return await f(...a)}finally{holds--}};
-document.addEventListener('click',e=>{if(holds){e.preventDefault();e.stopImmediatePropagation()}},true);
+// 手快连点：同一个地方三分之一秒内又点一下、这中间画面已经换了，多出来的不算；停一下再点、或者点别处，马上就接受
+// 只量间隔，不看钟点：设备时间被调过也照常能点
+const FAST=350,NEAR=48;let holds=0,tap={at:-1e4,x:0,y:0},moved=false,dockKey='';
+const hold=f=>async(...a)=>{holds++;moved=true;try{return await f(...a)}finally{holds--}};
+document.addEventListener('click',e=>{const real=e.isTrusted&&e.detail>0,at=performance.now(),again=real&&at-tap.at<FAST&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<NEAR;if(!again)moved=false;if(real)tap={at,x:e.clientX,y:e.clientY};
+ if(holds||(again&&moved&&!e.target.closest('input,label'))){e.preventDefault();e.stopImmediatePropagation()}},true);
+new MutationObserver(()=>{const k=[...document.querySelectorAll('#dock button')].map(b=>b.dataset.a).join();if(k!==dockKey){dockKey=k;moved=true}}).observe($('#dock'),{childList:true,subtree:true});
+// 图片没取到：场景和车的位置空着，不露白框；照片和签名留着文字说明
+document.addEventListener('error',e=>{if(e.target.matches?.('#yard img,.th img'))e.target.classList.add('lost')},true);document.addEventListener('load',e=>{e.target.classList?.remove('lost')},true);
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const swap=async c=>{await change(c);const w=c.st==='wait';if(await move({...spot(c),z:0},w?1100:500,w?ease:smooth)&&w)settle()};
 const change=hold(async(c,quiet)=>{await fade(true);car=c;const p=spot(c);mount(c,c.st==='wait'||c.st==='read');show(c.st==='read'?c.gross:0);T.dip=0;T.s=c.st==='wait'?-4.5:p.s;paint();quiet||set(c.st);scrollTo({top:0,behavior:still?'auto':'smooth'});await Promise.race([ready(),wait(1200)]);fade(false)});
 async function reset(){ledger();mount(car);set('wait');show(0);T.s=-1.5;$('#truck').classList.remove('off');if(await anim(1000,(c=>k=>{T.s=-1.5*(1-ease(k));T.c=c*(1-smooth(k));T.dip=0})(T.c)))settle()}
 // 首页和录称重两屏切换，场景一直在
-const view=async v=>{const was=app.dataset.view;if(v===was)return;app.classList.add('swapping');if(!still)await new Promise(r=>setTimeout(r,170));app.dataset.view=v;for(const [id,k] of Object.entries({book:'home',form:'settle',sign:'sign',arrive:'arrive',day:'day',mine:'mine',staff:'staff',post:'post'}))$('#'+id).hidden=v!==k;head();scrollTo(0,0);requestAnimationFrame(()=>app.classList.remove('swapping'))};
+// 换了一屏，原来的焦点没了：落到这一屏的标题上，键盘和读屏从这里往下走
+const refocus=()=>{const a=document.activeElement;if(a&&a!==document.body&&a.isConnected&&a.getClientRects().length)return;$('h1').focus({preventScroll:true})};
+const view=async v=>{const was=app.dataset.view;if(v===was)return;app.classList.add('swapping');if(!still)await new Promise(r=>setTimeout(r,170));app.dataset.view=v;for(const [id,k] of Object.entries({book:'home',form:'settle',sign:'sign',arrive:'arrive',day:'day',mine:'mine',staff:'staff',post:'post'}))$('#'+id).hidden=v!==k;head();refocus();scrollTo(0,0);requestAnimationFrame(()=>app.classList.remove('swapping'))};
 
 const sheet=$('#sheet'),veil=$('#veil');let back;
 const open=(h,p,extra,acts)=>{back=document.activeElement;sheet.innerHTML=`<h2 id="st">${h}</h2>${p?`<p>${p}</p>`:''}${extra||''}<div class="acts">${acts.map(([k,a,t])=>`<button class="btn ${k}" data-a="${a}">${t}</button>`).join('')}</div>`;sheet.classList.add('on');veil.classList.add('on');sheet.querySelector('.acts button:last-child').focus({preventScroll:true})};
-const close=()=>{if(!sheet.classList.contains('on'))return;sheet.classList.remove('on');veil.classList.remove('on');back?.isConnected&&back.focus({preventScroll:true})};
+const close=()=>{if(!sheet.classList.contains('on'))return;sheet.classList.remove('on');veil.classList.remove('on');back?.isConnected&&back.focus({preventScroll:true});refocus()};
 const LOOK='yard-look';let look='auto';try{look=localStorage.getItem(LOOK)||'auto'}catch{}
 const dress=()=>{const h=new Date().getHours(),n=look==='night'||(look==='auto'&&(h>=18||h<6));app.classList.toggle('night',n);document.documentElement.classList.toggle('night',n);const m=n?'night':'day';
  $('#bg').src=`${IMG}bg-${m}.webp`;draw();queue();$('#palm').src=IMG+'palm-day.webp';$('#palm').style.display=n?'none':''};
-const account=()=>{const p=Y.me();open(p.n,p.at,`<div class="seg" role="group" aria-label="画面">${[['auto','跟着时间'],['day','白天'],['night','夜里']].map(([k,t])=>`<button data-look="${k}" aria-pressed="${look===k}">${t}</button>`).join('')}</div><div class="opts more"><button type="button" class="tour" data-a="route">演示路线，照着一步步看</button><button type="button" data-a="restart">从头再看，换回初始数据</button></div>`,[...(p.sign?[['alt','signature','我的签名']]:[]),['alt','switch','换账号']])};
+const account=()=>{const p=Y.me();open(p.n,p.at,`<div class="seg" role="group" aria-label="画面">${[['auto','跟着时间'],['day','白天'],['night','夜里']].map(([k,t])=>`<button data-look="${k}" aria-pressed="${look===k}">${t}</button>`).join('')}</div><div class="opts more"><button type="button" class="tour" data-a="route">演示路线</button><button type="button" data-a="restart">从头再看，换回初始数据</button></div>`,[...(p.sign?[['alt','signature','我的签名']]:[]),['alt','switch','换账号']])};
 const zoom=to=>{const z=T.z;return anim(480,k=>{T.z=z+(to-z)*smooth(k)})};
 const later=(h,p)=>open(h,p,'',[['go','close','知道了']]);
-const DO={weigh,again,close,leave:()=>open(`${car.s.name}没成交就走？`,`车会从在场名单里移除${car.st==='wait'?'':'，称过的数不算'}。正式系统要写原因。`,'',[['alt','close','再等等'],['go','left','确认离场']]),
+const DO={weigh,again,close,leave:()=>open(`${car.s.name}未成交离场？`,`车会从在场名单里移除${car.st==='wait'?'':'，称过的数不算'}。正式系统要写原因。`,'',[['alt','close','再等等'],['go','left','确认离场']]),
  // 等过磅的往后退；上过磅的往前开走；撤销以后回到原来那一步，录过的还在
  left:async()=>{close();const was=car.was=car.st,s0=T.s,w=was==='read'?car.gross:car.d?.read?car.tare:0;car.st='gone';buzz();if(app.dataset.view==='settle')await Y.leave('gone');else set('gone');
   if(was==='wait')return anim(1500,k=>{T.s=s0-9*k*k;T.dip=0});if(s0<14&&await anim(1500,k=>{T.s=s0+11.5*k*k;T.dip=0;show(k<.25?w*(1-k*4):0)}))show(0)},
- undo:async()=>{const was=car.was||'wait';if(was!=='wait'){car.st=was;return swap(car)}set('wait');if(await move(spot(car),1300,ease))settle()},next:()=>{const n=onsite()[0];n&&swap(n)},
+ undo:async()=>{if(car.void)return;const was=car.was||'wait';if(was!=='wait'){car.st=was;return swap(car)}set('wait');if(await move(spot(car),1300,ease))settle()},next:()=>{const n=onsite()[0];n&&swap(n)},
  restart:()=>$('#end').disabled?later('车正在上磅','等读数稳了，再从头看。'):open('从头再看？','您刚才录的都会清掉，换回初始数据。','',[['alt','close','不用'],['go','restartOk','清掉重来']]),
  restartOk:()=>{close();Y.fresh();Y.forget();hold(()=>Promise.all([view('home'),zoom(0)]))().then(reset)},
 };
@@ -111,16 +120,16 @@ $('#me').addEventListener('click',account);
 app.style.setProperty('--top',`calc(env(safe-area-inset-top,0px) + ${u(5.75)} + 62px)`);
 // 首页右上角是账号，别的页左上角是返回；“全部岗位”在地磅首页也能退回总览
 // 左上角返回：各屏登记自己的退法，点一次只退一层
-const backs={};Y.onBack=(v,f)=>{backs[v]=f};$('#back').addEventListener('click',()=>backs[app.dataset.view]?.());
+const backs={};Y.onBack=(v,f)=>{backs[v]=f};$('#back').addEventListener('click',()=>backs[app.dataset.view]?.());Y.goBack=()=>backs[app.dataset.view]?.();
 const head=()=>{const v=app.dataset.view,top=v==='home';$('#back').hidden=!(!top||Y.me().k==='all');$('#me').hidden=!top};
 Y.start=()=>{take(Y.me().ent);mount(car,car.st==='wait'||car.st==='read');dress();Object.assign(T,spot(car));show(car.st==='read'?car.gross:0);ledger();set(car.st,1);const roll=car.st==='wait'&&!still&&Y.me().k==='scale';if(roll)T.s=-1.5;paint();
  if(roll)ready().then(()=>{if(state==='wait'&&T.s<0&&app.dataset.view==='home'){const to=spot(car).s;anim(1100,k=>{T.s=-1.5+(to+1.5)*ease(k)}).then(ok=>ok&&settle())}})};
-Object.assign(Y,{IMG,$,app,still,T,VIEW,DO,anim,smooth,ease,settle,glide,show,say,set,view,zoom,load,buzz,open,close,later,f1,fx,move,mount,ready,fade,rollOn,swap,change,spot,thumb,paint,hold,ledger,tally(){},
+Object.assign(Y,{refocus,IMG,$,app,still,T,VIEW,DO,anim,smooth,ease,settle,glide,show,say,set,view,zoom,load,buzz,open,close,later,f1,fx,move,mount,ready,fade,rollOn,swap,change,spot,thumb,paint,hold,ledger,tally(){},
  car:()=>car,cars:()=>cars,onsite,idle:()=>!holds,
  add:c=>{cars.push(c);car=c},
  head,dress,clearDay:d=>{cars=cars.filter(c=>!off(c)||c===car||Y.iso(c.at)===d)},
  // 提交过磅就进账，生产马上能看到；单号和日子按提交那一刻
- book:()=>{const {s,t}=car;car.st='unsigned';Y.flow.addTicket({...t,sid:s.id,name:s.name,plot:s.plot||'收购商',type:s.type,pics:{车货:car.pic,...t.pics}});ledger()},
+ book:old=>{const {s,t}=car;if(old)return Y.flow.amend(old.no,{...t,pics:{车货:car.pic,...t.pics}});car.st='unsigned';Y.flow.addTicket({...t,sid:s.id,name:s.name,plot:s.plot||'收购商',type:s.type,pics:{车货:car.pic,...t.pics}});ledger()},
  // 签完字才能定价、付款；签字时间照实写
  signed:sig=>{car.st='done';Y.flow.confirm(car.t.no,sig);ledger()},
  // 换到哪个厂，就把哪个厂的车摆出来

@@ -6,13 +6,14 @@ const isNow=()=>on===Y.today(),range=g=>no7(g.from)+(g.to>g.from?` 到 ${no7(g.t
 const unsignedOf=d=>Y.cars().filter(c=>c.st==='unsigned'&&c.t.d===d),carsOf=d=>d===Y.today()?Y.onsite().filter(c=>c.st!=='unsigned'||c.t.d===d):unsignedOf(d);
 const todo=d=>[...carsOf(d).map(c=>({c})),...F.gaps(d).map(g=>({g}))],unpriced=d=>F.unpriced().filter(t=>t.d===d),count=(d=on)=>todo(d).length+unpriced(d).length;
 const unpaid=d=>new Set(F.tickets(d).filter(t=>t.price&&!F.isPaid(t)).map(t=>t.name)).size,voids=d=>s().voids.filter(v=>v.d===d);
-const waiting=d=>F.waiting().filter(t=>t.d<=d).length,way=d=>s().dry.filter(x=>x.st==='way'&&Y.iso(x.at)<=d).length,docs=d=>F.unsigned().filter(([,x])=>Y.iso(x.rat||x.at)<=d).length;
+const waiting=d=>F.waiting().filter(t=>t.d<=d).length,dryAt=(st,d)=>s().dry.filter(x=>x.st===st&&Y.iso(x.at)<=d).length,docs=d=>F.unsigned().filter(([,x])=>Y.iso(x.rat||x.at)<=d).length;
 const noInv=d=>s().pays.filter(b=>b.d===d&&b.st==='paid'&&!b.inv).length,odd=d=>s().pays.filter(b=>b.d===d&&b.st==='check').length,paid=d=>s().pays.filter(b=>b.d===d&&b.st==='paid').length;
 // 收工时记下当时的状况；之后车次、定价、付款、缺号有变化，旧附件包就过期，要重新收工出新版
 const mark=d=>JSON.stringify([carsOf(d).map(c=>[c.s.id,c.at]),F.tickets(d).map(t=>[t.no,t.price,F.isPaid(t),t.batch]),voids(d).map(v=>[v.from,v.to,v.why]),s().pays.filter(b=>b.d===d).map(b=>[b.id,b.st,b.got])]);
 const packs=(d=on)=>s().packs[d]||[],last=d=>packs(d).at(-1),shut=(d=on)=>!!last(d)&&last(d).mark===mark(d),stale=(d=on)=>packs(d).length>0&&!shut(d);
-// 以前有业务、还没收工的日子
-const lateDays=()=>[...new Set([...s().tickets.map(t=>t.d),...Y.cars().filter(c=>c.st==='unsigned').map(c=>c.t.d),...F.gaps().map(g=>g.d)])].filter(d=>d<Y.today()&&!shut(d)).sort();
+// 以前有业务、还没收工的日子。收过工、只是后来又付了款的不算没收工，单列为附件包要更新
+const open_=d=>!packs(d).length||count(d)>0;
+const lateDays=()=>[...new Set([...s().tickets.map(t=>t.d),...Y.cars().filter(c=>c.st==='unsigned').map(c=>c.t.d),...F.gaps().map(g=>g.d)])].filter(d=>d<Y.today()&&open_(d)).sort(),staleDays=()=>Object.keys(s().packs).filter(d=>d<Y.today()&&stale(d)&&!open_(d)).sort();
 // 能翻看的日子：今天，和前面有过业务的，最多三天
 const openDays=()=>[...new Set([...s().tickets.map(t=>t.d),...Object.keys(s().packs),Y.today()])].sort().slice(-3);
 Y.closing={count,shut,stale,lateDays,packs};
@@ -22,15 +23,15 @@ const SLIP='<svg class="slipi" viewBox="0 0 48 40" fill="none" stroke="currentCo
 const canCar=()=>Y.is('scale'),canShut=()=>Y.is('scale','cash');
 const job=(i,face,name,sub,act,off)=>`<li><button type="button" class="job" data-job="${i}"${off?' disabled':''}>${face}<div><b>${name}</b><p>${sub}</p></div><em>${act}</em></button></li>`;
 const soft=(t,p,n,u,to,say='去看')=>!n?'':`<li><div>${t}<p>${p}</p></div><div class="r">${n}<small>${u}</small>${Y.ui.maySee(to)?`<button type="button" class="lnk" data-go="${to}" aria-label="${say}：${t}">${say}</button>`:''}</div></li>`;
-const list=()=>{const y=todo(on),p=unpriced(on),onScale=Y.car().st==='read'?Y.car():null,late=lateDays().filter(d=>d!==on),
- rest=soft('还没进生产线','明天接着显示',waiting(on),'车','prod')+soft('出了料，干果仓还没签收','仓管签收才进库存',way(on),'批','store')+soft('定了价还没付款','附件包封面标红',unpaid(on),'人','cash',Y.is('cash')?'去付款':'去看')+soft('回单金额对不上','附件包封面标红',odd(on),'笔','cash',Y.is('cash')?'去核对':'去看')+soft('付了款，还没填发票号','会计回填',noInv(on),'笔','inv')+soft('厂长还没签字的单据','单据上标“待厂长签字”',docs(on),'张','fsign',Y.is('boss')?'去签字':'去看');
+const list=()=>{const y=todo(on),p=unpriced(on),onScale=Y.car().st==='read'?Y.car():null,late=lateDays().filter(d=>d!==on),olds=staleDays().filter(d=>d!==on),
+ rest=olds.map(d=>`<li><div>${Y.dayName(d)}的附件包要更新<p>收工以后又有付款或改动</p></div><div class="r"><button type="button" class="lnk" data-late="${d}" aria-label="去更新${Y.dayName(d)}的附件包">去更新</button></div></li>`).join('')+soft('还没进生产线','明天接着显示',waiting(on),'车','prod')+soft('出了料，干果仓还没签收','仓管签收才进库存',dryAt('way',on),'批','store')+soft('干果仓退回，等班长核对重量','核对以后重新送干果仓',dryAt('back',on),'批','prod')+soft('定了价还没付款','附件包封面标红',unpaid(on),'人','cash',Y.is('cash')?'去付款':'去看')+soft('回单金额对不上','附件包封面标红',odd(on),'笔','cash',Y.is('cash')?'去核对':'去看')+soft('付了款，还没填发票号','会计回填',noInv(on),'笔','inv')+soft('厂长还没签字的单据','单据上标“待厂长签字”',docs(on),'张','fsign',Y.is('boss')?'去签字':'去看');
  const row=({c,g},i)=>c?job(i,Y.thumb(c,c.st==='wait'||c.st==='read'),c.s.name,WORK[c.st][0],!canCar()?'地磅员办':onScale&&c!==onScale?'先办磅上的':WORK[c.st][1],!canCar()||(onScale&&c!==onScale)):job(i,SLIP,range(g),g.to>g.from?`这 ${g.to-g.from+1} 张磅单没登记`:'这张磅单没登记',canShut()?'说明原因':'没说明',!canShut());
- $('#jobs').innerHTML=(late.length?`<div class="grp"><h3>前面还没收工</h3><ul class="duty">${late.map(d=>`<li><button type="button" class="job" data-late="${d}"><div><b>${Y.dayName(d)}</b><p>${count(d)?`还有 ${count(d)} 件事要先办`:'可以收工了'}</p></div><em>去收工</em></button></li>`).join('')}</ul></div>`:'')
+ $('#jobs').innerHTML=(late.length?`<div class="grp"><h3 aria-level="2">前面还没收工</h3><ul class="duty">${late.map(d=>`<li><button type="button" class="job" data-late="${d}"><div><b>${Y.dayName(d)}</b><p>${count(d)?`还有 ${count(d)} 件事要先办`:'可以收工了'}</p></div><em>去收工</em></button></li>`).join('')}</ul></div>`:'')
  +(stale()?`<p class="note">第 ${packs().length} 版附件包过期了：收工以后又有变化。办完再收一次工，生成第 ${packs().length+1} 版，旧的留着备查。</p>`:'')
- +(y.length?`<div class="grp"><h3>${canCar()?'您来办':'要先办完'}</h3><ul class="duty">${y.map(row).join('')}</ul></div>`:'')
- +(p.length?`<div class="grp" id="boss"><h3>等厂长定价</h3><ul>${p.map(t=>`<li><div>${t.name}<p>磅单 ${t.no}</p></div><div class="r">${f1(t.jin)}<small>斤</small></div></li>`).join('')}</ul><button type="button" class="lnk" data-a="toPrice">去定价</button></div>`:'')
- +(rest?`<div class="grp"><h3>不拦收工</h3><ul class="soft">${rest}</ul></div>`:'')
- +(voids(on).length?`<div class="grp"><h3>已登记作废</h3><ul>${voids(on).map(v=>`<li><div>${range(v)}<p>${v.why}，${Y.ago(v.at)}登记</p></div>${canShut()?`<button type="button" class="lnk" data-unvoid="${v.from}">撤销</button>`:''}</li>`).join('')}</ul></div>`:'')};
+ +(y.length?`<div class="grp"><h3 aria-level="2">${canCar()?'您来办':'要先办完'}</h3><ul class="duty">${y.map(row).join('')}</ul></div>`:'')
+ +(p.length?`<div class="grp" id="boss"><h3 aria-level="2">等厂长定价</h3><ul>${p.map(t=>`<li><div>${t.name}<p>磅单 ${t.no}</p></div><div class="r">${f1(t.jin)}<small>斤</small></div></li>`).join('')}</ul><button type="button" class="lnk" data-a="toPrice">去定价</button></div>`:'')
+ +(rest?`<div class="grp"><h3 aria-level="2">不拦收工</h3><ul class="soft">${rest}</ul></div>`:'')
+ +(voids(on).length?`<div class="grp"><h3 aria-level="2">已登记作废</h3><ul>${voids(on).map(v=>`<li><div>${range(v)}<p>${v.name?`${v.name}，`:''}${v.why}，${Y.ago(v.at)}${v.name?'作废':'登记'}</p></div>${canShut()&&!v.name?`<button type="button" class="lnk" data-unvoid="${v.from}">撤销</button>`:''}</li>`).join('')}</ul></div>`:'')};
 const paper=()=>{const k=last(),n=packs().length,row=(a,b,v,u,f)=>`<div><dt>${a}</dt><dd class="why${f?' flag':''}">${b}</dd><dd class="v">${v}<small>${u}</small></dd></div>`;
  $('#pv').textContent=`${isNow()?'':on+'，'}第 ${n} 版`;$('#pn').textContent=k.n;
  $('#pcalc').innerHTML=row('结算重量','',f1(k.jin),'斤')+row('过磅确认单','都签过字',k.n,'张')+row('作废磅单',k.voids?'原因已写':'没有缺号',k.voids,'张')+row('已付批次','',k.paid,'笔')+row('没付款',k.unpaid?'封面标红':'',k.unpaid,'人',k.unpaid)+row('回单不符',k.odd?'封面标红':'',k.odd,'笔',k.odd);
@@ -46,7 +47,7 @@ const face=now=>{const x=shut();tabs();$('#jobs').hidden=x;$('#pack').hidden=!x;
 // 首页那一行，和灯要不要关
 const tally=()=>{const d=Y.today(),x=shut(d),n=count(d),late=lateDays();$('#blk').textContent=x?'已收工':n?`${n} 项要先处理`:stale(d)?'有新业务，要重新收工':'可以收工';app.classList.toggle('shut',x&&isNow());$('#late').hidden=!late.length;if(late.length)$('#late').innerHTML=`${Y.dayName(late[0])}还没收工<span>去收工</span>`};
 Y.tally=tally;Y.dayFace=()=>{if(app.dataset.view==='day')face(1)};
-for(const k of['done','gone']){const f=VIEW[k];VIEW[k]=c=>shut(Y.today())?['今天收工了',k==='gone'?`<span>${c.s.name}未成交离场</span><button class="lnk" data-a="undo">撤销</button>`:`<span>第 ${packs(Y.today()).length} 版附件包已生成</span>`,[['alt','new','新来一车'],['go','closing','看附件包']]]:f(c)}
+for(const k of['done','gone']){const f=VIEW[k];VIEW[k]=c=>shut(Y.today())?['今天收工了',k==='gone'?c.void?f(c)[1]:`<span>${c.s.name}未成交离场</span><button class="lnk" data-a="undo">撤销</button>`:`<span>第 ${packs(Y.today()).length} 版附件包已生成</span>`,[['alt','new','新来一车'],['go','closing','看附件包']]]:f(c)}
 
 // 离开首页去别的屏。未成交离场的车是往外退的，先藏起来，别让它倒穿过地磅
 Y.visit=async(v,to)=>{if(Y.car().st==='gone'&&T.s<14){await Y.fade(true);T.s=18;await Promise.all([view(v),move({s:18,c:1,dip:0,...to},480)]);return Y.fade(false)}
