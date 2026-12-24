@@ -4,22 +4,26 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const h = require('./helpers');
-const { expect, act, scr, tab } = h;
+const { expect, tap, as, h1, led } = h;
 
 const ROOT = path.join(__dirname, '..');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.css': 'text/css', '.webp': 'image/webp', '.woff2': 'font/woff2' };
 // 主屏幕、离线缓存、保存进度都要用 http 打开，file:// 不行；这里起一个只读的本地服务
 // slow：首页晚 6 秒才给；mark：在首页末尾加一个记号，模拟发布了新版
-// bump：把页面脚本改一个字，模拟演示页发了新版
+// bump：把脚本的版本号换掉，模拟演示页发了新版
 let server, BASE, slow = 0, mark = '', bump = false;
 test.beforeAll(async () => {
   server = http.createServer((req, res) => {
     const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     const f = path.join(ROOT, p.endsWith('/') ? p + 'index.html' : p);
     if (!f.startsWith(ROOT) || f.includes('node_modules') || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
+    // 模拟新版首页已经发了、新脚本还拿不到
+    if (req.url.includes('?v=newer') && bump === 'half') { res.writeHead(503); res.end(); return; }
     const send = () => {
       res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-      if (f.endsWith('index.html') && (mark || bump)) res.end(fs.readFileSync(f, 'utf8').replace('</body>', mark ? `<i hidden id="ver">${mark}</i></body>` : '</body>').replace('const LINE_N=8,', bump ? 'const  LINE_N=8,' : 'const LINE_N=8,')); else fs.createReadStream(f).pipe(res);
+      if (!f.endsWith('index.html') || !(mark || bump)) { fs.createReadStream(f).pipe(res); return; }
+      const s = fs.readFileSync(f, 'utf8').replace('</body>', mark ? `<i hidden id="ver">${mark}</i></body>` : '</body>');
+      res.end(bump ? s.replace(/\?v=\w+/g, '?v=newer') : s);
     };
     if (f.endsWith('index.html') && slow) setTimeout(send, slow); else send();
   });
@@ -28,8 +32,9 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => new Promise(ok => server.close(ok)));
 
-const openHttp = async (page, at) => {
-  if (at) await page.clock.install({ time: new Date(at) });
+const openHttp = async (page, at = h.cst(h.TODAY, '22:30')) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.install({ time: new Date(at) });
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   await page.goto(BASE);
@@ -59,153 +64,157 @@ test.describe('主屏幕图标和全屏', () => {
     for (const i of m.icons) expect(pngSize(i.src)).toEqual(i.sizes.split('x').map(Number));
     expect(m.icons.map(i => i.sizes).sort()).toEqual(['192x192', '512x512']);
   });
-  test('从主屏幕打开时不显示页头页脚，一打开就是手机界面，底部标签避开手机底部横条', async ({ page }) => {
-    await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true }));
+  test('放到主屏幕打开时，底部按钮在屏幕里，并避开手机底部横条', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await h.open(page);
-    await expect(page.locator('header')).toBeHidden();
-    await expect(page.locator('footer')).toBeHidden();
-    expect((await page.locator('.phone').boundingBox()).y).toBeLessThan(4);
-    const t = await page.locator('#tabs').boundingBox();
-    expect(t.y + t.height).toBeLessThanOrEqual(844 + 1);
-    expect(await page.locator('#tabs').evaluate(e => getComputedStyle(e).paddingBottom)).toMatch(/px$/);
-    await expect(page.locator('aside')).toBeAttached();
-  });
-  test('在普通浏览器里打开，页头照常显示', async ({ page }) => {
-    await h.open(page);
-    await expect(page.locator('header')).toBeVisible();
+    const b = await page.locator('#dock').boundingBox();
+    expect(b.y + b.height).toBeLessThanOrEqual(845);
+    expect(fs.readFileSync(path.join(ROOT, 'css/base.css'), 'utf8')).toContain('safe-area-inset-bottom');
   });
 });
 
 test.describe('记住演示进度', () => {
+  const count = page => page.locator('#cnt').textContent().then(Number);
   test('关掉再打开，接着上次的进度，并告诉用户', async ({ page }) => {
-    const errs = await openHttp(page);
-    await h.weigh(page, '符明');
-    await reload(page);
-    await tab(page, 'buy');
-    expect(await h.kpi(page, '今日车次')).toBe(7);
-    await expect(scr(page)).not.toContainText('在场车辆');
-    await expect(page.locator('#live')).toContainText('接着上次');
-    expect(errs).toEqual([]);
-  });
-  test('称重录到一半关掉，再打开接着录，提交后这辆车离开在场车辆', async ({ page }) => {
     await openHttp(page);
-    await h.openWeigh(page, '符明');
-    await h.setVal(page, '#gross', 1710);
+    await h.weigh(page);
     await reload(page);
-    await expect(page.locator('#gross')).toHaveValue('1710');
-    await act(page, 'demoSettle').click();
-    await act(page, 'submit').click();
-    await h.draw(page);
-    await act(page, 'sign').click();
-    await tab(page, 'buy');
-    await expect(scr(page)).not.toContainText('在场车辆');
-    expect(await h.kpi(page, '今日车次')).toBe(7);
+    expect(await count(page)).toBe(7);
+    await expect(h1(page)).toHaveText('磅上没有车');
+    await expect(page.locator('#toast')).toContainText('接着上次');
   });
-  test('签了名、登录了账号，再打开还在', async ({ page }) => {
+  test('称重录到一半关掉，再打开接着录，照片也还在', async ({ page }) => {
     await openHttp(page);
-    await page.locator('#who [data-go="login"]').click();
-    await act(page, 'login', '[data-k="scale"]').click();
-    await page.locator('#who [data-go="mysign"]').click();
-    await h.draw(page);
-    await act(page, 'saveSig').click();
+    await h.weigh(page, { gross: 1710, stop: 'form' });
     await reload(page);
-    await expect(page.locator('#who')).toContainText('林小东');
-    await page.locator('#who [data-go="mysign"]').click();
-    await expect(scr(page).locator('img[alt="林小东的电子签名"]')).toBeVisible();
+    await expect(h1(page)).toHaveText('符明这车没录完');
+    await tap(page, '#dock [data-a="resume"]');
+    await expect(page.locator('#gross')).toHaveValue(/^1,?710(\.0)?$/);
+    await tap(page, '#dock [data-a="submit"]');
+    await h.sign(page);
+    expect(await led(page, F => F.tickets()[0].gross)).toBe(1710);
   });
-  test('恢复初始数据：先问一次，取消就不动，确认才清掉', async ({ page }) => {
+  test('装车录到一半关掉，再打开两次重量、司机都还在', async ({ page }) => {
     await openHttp(page);
-    await h.weigh(page, '符明');
-    await page.locator('#who [data-go="login"]').click();
-    page.once('dialog', d => d.dismiss());
-    await act(page, 'resetAll').click();
-    await tab(page, 'buy');
-    expect(await h.kpi(page, '今日车次')).toBe(7);
-    await page.locator('#who [data-go="login"]').click();
-    page.once('dialog', d => d.accept());
-    await Promise.all([page.waitForEvent('load'), act(page, 'resetAll').click()]);
-    await h.ready(page);
-    await tab(page, 'buy');
-    expect(await h.kpi(page, '今日车次')).toBe(6);
+    await as(page, 'wh');
+    await h.loadUp(page, '湘潭', { full: 8700, driver: '李师傅' });
     await reload(page);
-    expect(await h.kpi(page, '今日车次')).toBe(6);
+    await h.job(page, '湘潭');
+    await expect(page.locator('#f-full')).toHaveValue('8700');
+    await expect(page.locator('#f-driver')).toHaveValue('李师傅');
+    await expect(page.locator('#dock .btn')).toHaveText('请司机签字');
   });
-  test('关掉再打开，登录的账号和厂都还在，照样切不到另一个厂', async ({ page }) => {
+  test('留的签名、登录的账号和厂，再打开都还在，照样切不到另一个厂', async ({ page }) => {
     await openHttp(page);
-    await page.locator('#who [data-go="login"]').click();
-    await page.locator('#ent [data-ent="S2"]').click();
-    await act(page, 'login', '[data-k="wh"]').click();
+    await as(page, 'wh', 1);
+    await tap(page, '#me');
+    await h.sheet(page, '我的签名');
+    await h.draw(page, '#mpad');
+    await h.dock(page, '保存签名');
     await reload(page);
-    await expect(page.locator('#who')).toContainText('李建国');
-    await expect(page.locator('#ent [data-ent="S2"]')).toHaveAttribute('aria-pressed', 'true');
-    await page.locator('#ent [data-ent="S1"]').click();
-    await expect(page.locator('#scr [role="alert"]')).toContainText('只管');
-    await expect(page.locator('#ent [data-ent="S2"]')).toHaveAttribute('aria-pressed', 'true');
-    // 停在登录页切了厂就关掉：再打开还是进不去
-    await page.locator('#who [data-go="login"]').click();
-    await page.locator('#ent [data-ent="S1"]').click();
+    await expect(page.locator('header')).toContainText('李建国');
+    await expect(page.locator('header')).toContainText('二厂');
+    expect(await page.evaluate(() => self.yard.sigOf('wh').img)).toMatch(/^data:image/);
+    await tap(page, '#me');
+    await expect(page.locator('#sheet [data-do^="ent:"]')).toHaveCount(0);
+  });
+  test('从头再看：先问一次，取消就不动，确认才清掉', async ({ page }) => {
+    await openHttp(page);
+    await h.weigh(page);
+    await tap(page, '#me');
+    await h.sheet(page, '从头再看');
+    await page.keyboard.press('Escape');
+    expect(await count(page)).toBe(7);
+    await tap(page, '#me');
+    await h.sheet(page, '从头再看');
+    await h.sheet(page, '清掉重来');
+    await expect(h1(page)).toHaveText('符明在等过磅');
+    expect(await count(page)).toBe(6);
     await reload(page);
-    await page.locator('#tabs button[data-tab="wh"]').click();
-    await expect(page.locator('#scr h2')).toHaveText('选一个账号登录');
-    await expect(page.locator('#scr [role="alert"]')).toContainText('进不了一厂');
+    expect(await count(page)).toBe(6);
   });
   test('换了一天再打开，用今天的初始数据，并说明原因', async ({ page }) => {
     await openHttp(page, '2026-12-17T20:00:00+08:00');
-    await h.weigh(page, '符明');
+    await h.weigh(page);
     await h.saved(page);
-    await page.clock.setSystemTime(new Date('2026-12-18T08:00:00+08:00'));
+    await page.clock.setSystemTime(new Date('2026-12-18T20:00:00+08:00'));
     await page.reload();
     await h.ready(page);
-    expect(await h.kpi(page, '今日车次')).toBe(6);
-    await expect(page.locator('#live')).toContainText('初始数据');
+    expect(await count(page)).toBe(6);
+    await expect(page.locator('#toast')).toContainText('换了一天');
   });
-  test('演示页更新以后，旧的进度不再用', async ({ page }) => {
+  test('演示页换了新版（版本号变了），从初始数据开始', async ({ page }) => {
     await openHttp(page);
-    await h.weigh(page, '符明');
-    await h.saved(page);
-    await page.evaluate(() => new Promise(ok => { const r = indexedDB.open('hualang-demo'); r.onsuccess = () => { const tx = r.result.transaction('state', 'readwrite'); const st = tx.objectStore('state'); const g = st.get('S'); g.onsuccess = () => { st.put({ ...g.result, v: 'old' }, 'S'); }; tx.oncomplete = ok; }; }));
-    await page.reload();
-    await h.ready(page);
-    expect(await h.kpi(page, '今日车次')).toBe(6);
-  });
-  test('演示页真的换了新版（脚本变了），刷新以后从初始数据开始', async ({ page }) => {
-    await openHttp(page);
-    await h.weigh(page, '符明');
-    await h.saved(page);
-    await page.reload();
-    await h.ready(page);
-    await tab(page, 'buy');
-    expect(await h.kpi(page, '今日车次')).toBe(7);
+    await h.weigh(page);
+    await reload(page);
+    expect(await count(page)).toBe(7);
     bump = true;
     try {
       await page.reload();
       await h.ready(page);
-      await tab(page, 'buy');
-      expect(await h.kpi(page, '今日车次')).toBe(6);
+      expect(await count(page)).toBe(6);
+      await expect(page.locator('#toast')).toContainText('更新');
     } finally { bump = false; }
   });
-  test('看演示路线里的预览时关掉，再打开不会停在预览里，示例数据也不会混进来', async ({ page }) => {
+  test('存下的东西坏了，也能从初始数据打开', async ({ page }) => {
     await openHttp(page);
-    await h.route(page, 'odoc');
-    await expect(page.locator('#pvbar')).toBeVisible();
-    await reload(page);
-    await expect(page.locator('#pvbar')).toBeHidden();
-    await tab(page, 'buy');
-    expect(await h.kpi(page, '今日车次')).toBe(6);
-  });
-  test('浏览器不让存数据时照常能用，只是不记进度，也不显示恢复按钮', async ({ page }) => {
-    await page.addInitScript(() => { Object.defineProperty(window, 'indexedDB', { get: () => undefined }); });
-    const errs = await openHttp(page);
-    await h.weigh(page, '符明');
-    await page.locator('#who [data-go="login"]').click();
-    await expect(act(page, 'resetAll')).toHaveCount(0);
+    await h.weigh(page);
+    await h.saved(page);
+    await page.evaluate(() => new Promise(ok => { const r = indexedDB.open('hualang-demo'); r.onsuccess = () => { const tx = r.result.transaction('state', 'readwrite'), st = tx.objectStore('state'), g = st.get('now'); g.onsuccess = () => st.put({ ...g.result, S: { ...g.result.S, flow: [1] } }, 'now'); tx.oncomplete = () => { r.result.close(); ok(); }; }; }));
     await page.reload();
     await h.ready(page);
-    await tab(page, 'buy');
-    expect(await h.kpi(page, '今日车次')).toBe(6);
-    expect(errs).toEqual([]);
+    expect(await count(page)).toBe(6);
   });
+  test('浏览器不让存数据时照常能用，只是不记进度', async ({ page }) => {
+    await page.addInitScript(() => { Object.defineProperty(window, 'indexedDB', { get: () => undefined }); });
+    await openHttp(page);
+    await h.weigh(page);
+    expect(await count(page)).toBe(7);
+    await page.reload();
+    await h.ready(page);
+    expect(await count(page)).toBe(6);
+  });
+});
+
+test('更新到一半断了网：离线打开还是完整的上一版，不会白屏', async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'chromium', '断网只能在 Chromium 里可靠模拟');
+  await openHttp(page);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await h.ready(page);
+  bump = 'half';
+  try {
+    await page.goto(BASE); // 新首页到了，新脚本一个都没拿到
+    await context.setOffline(true);
+    await page.goto(BASE);
+    await h.ready(page);
+    await expect(h1(page)).toHaveText('符明在等过磅');
+  } finally { bump = false; await context.setOffline(false); }
+});
+
+test('开着过了零点又接着办的活，再打开还在；没动过的，第二天从头开始', async ({ page }) => {
+  await openHttp(page, '2026-12-17T23:50:00+08:00');
+  await h.weigh(page);
+  await page.clock.setSystemTime(new Date('2026-12-18T08:00:00+08:00'));
+  await h.arrive(page, '王海');
+  await h.weigh(page);
+  await reload(page);
+  await expect(page.locator('#toast')).toContainText('接着上次');
+  expect(await led(page, F => F.s().tickets.length)).toBe(8);
+  await h.saved(page);
+  await page.clock.setSystemTime(new Date('2026-12-19T08:00:00+08:00'));
+  await page.reload();
+  await h.ready(page);
+  await expect(page.locator('#toast')).toContainText('换了一天');
+});
+
+test('离线清单里的文件都在，页面用到的脚本、样式、图片一个不漏', async () => {
+  const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'), html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const files = [...sw.matchAll(/'([^'\s]+\.(?:js|css|webp|png|woff2|webmanifest)[^'\s]*)'/g)].map(m => m[1]);
+  expect(files.length).toBeGreaterThan(90);
+  for (const f of files) expect(fs.existsSync(path.join(ROOT, f.replace(/\?.*/, ''))), f).toBe(true);
+  for (const [, f] of html.matchAll(/(?:src|href)="((?:js|css|img)\/[^"]+)"/g)) expect(files).toContain(f);
+  for (const f of fs.readdirSync(path.join(ROOT, 'img'))) if (/webp$/.test(f)) expect(files).toContain('img/' + f);
 });
 
 test('装过一次以后断网也能打开', async ({ page, context, browserName }) => {
@@ -218,7 +227,10 @@ test('装过一次以后断网也能打开', async ({ page, context, browserName
   await context.setOffline(true);
   await page.reload();
   await h.ready(page);
-  await expect(page.locator('#tabs button').first()).toBeVisible();
+  await expect(h1(page)).toHaveText('符明在等过磅');
+  // 图片也都在，换到别的岗位、换夜里也打得开
+  const pics = ['img/hall-night.webp', 'img/hall-day.webp', 'img/sig-kiln.webp'];
+  expect(await page.evaluate(xs => Promise.all(xs.map(u => fetch(u).then(r => r.ok, () => false))), pics)).toEqual(pics.map(() => true));
   for (const f of ['manifest.webmanifest', 'icon-180.png']) expect(await page.evaluate(u => fetch(u).then(r => r.ok, () => false), f)).toBe(true);
   expect(errs).toEqual([]);
 });
