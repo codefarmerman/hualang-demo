@@ -1,4 +1,5 @@
 // 装到 iPhone 主屏幕：图标、全屏、断网能打开、记住演示进度
+const base = require('@playwright/test').test;
 const { test } = require('./helpers');
 const http = require('http');
 const fs = require('fs');
@@ -11,6 +12,9 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 // 主屏幕、离线缓存、保存进度都要用 http 打开，file:// 不行；这里起一个只读的本地服务
 // slow：首页晚 6 秒才给；mark：在首页末尾加一个记号，模拟发布了新版
 // bump：把脚本的版本号换掉，模拟演示页发了新版
+// lose：这些文件返回 429（访问太频繁），模拟没取到；hold：这些文件先不给，等放行
+// quick：把首页里等 15 秒改成等 1.5 秒
+let lose = null, hold = null, quick = false;
 let server, BASE, slow = 0, mark = '', bump = false;
 test.beforeAll(async () => {
   server = http.createServer((req, res) => {
@@ -19,12 +23,14 @@ test.beforeAll(async () => {
     if (!f.startsWith(ROOT) || f.includes('node_modules') || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
     // 模拟新版首页已经发了、新脚本还拿不到
     if (req.url.includes('?v=newer') && bump === 'half') { res.writeHead(503); res.end(); return; }
+    if (lose?.test(req.url)) { res.writeHead(429); res.end(); return; }
     const send = () => {
       res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-      if (!f.endsWith('index.html') || !(mark || bump)) { fs.createReadStream(f).pipe(res); return; }
-      const s = fs.readFileSync(f, 'utf8').replace('</body>', mark ? `<i hidden id="ver">${mark}</i></body>` : '</body>');
+      if (!f.endsWith('index.html') || !(mark || bump || quick)) { fs.createReadStream(f).pipe(res); return; }
+      const s = fs.readFileSync(f, 'utf8').replace(',15000)', quick ? ',1500)' : ',15000)').replace('</body>', mark ? `<i hidden id="ver">${mark}</i></body>` : '</body>');
       res.end(bump ? s.replace(/\?v=\w+/g, '?v=newer') : s);
     };
+    if (hold?.re.test(req.url)) { hold.go.push(send); return; }
     if (f.endsWith('index.html') && slow) setTimeout(send, slow); else send();
   });
   await new Promise(ok => server.listen(0, '127.0.0.1', ok));
@@ -291,4 +297,88 @@ test('网很慢时先用存下的页面打开；新版晚到了也存起来，�
     await h.ready(page);
     await expect(page.locator('#ver')).toHaveText('新版');
   } finally { slow = 0; mark = ''; }
+});
+
+// 文件没取到时脚本本来就会报错，这里用不带“不能报错”检查的 test
+base.describe('页面没有加载完整', () => {
+  base.afterEach(() => { lose = null; quick = false; hold?.go.forEach(f => f()); hold = null; });
+  const box = page => page.locator('#lost');
+  for (const [what, re] of [['第一个脚本', /store\.js/], ['中间的脚本', /flow\.js/], ['最后一个脚本', /boot\.js/], ['样式', /base\.css/]]) base(`${what}没取到：有提示，底下的页面点不到；重新加载以后正常`, async ({ page }) => {
+    lose = re;
+    await page.goto(BASE);
+    await expect(box(page)).toBeVisible();
+    await expect(box(page)).toContainText('页面没有加载完整');
+    await expect(page.locator('#me')).toBeHidden();
+    const b = await box(page).boundingBox(), v = page.viewportSize();
+    expect([b.x, b.y, b.width, b.height]).toEqual([0, 0, v.width, v.height]);
+    lose = null;
+    await page.getByRole('button', { name: '重新加载' }).click();
+    await h.ready(page);
+    await expect(box(page)).toBeHidden();
+    await expect(h1(page)).toHaveText('符明在等过磅');
+  });
+  base('15 秒还没加载完也提示；后来加载完了，提示自己消失', async ({ page }) => {
+    hold = { re: /flow\.js/, go: [] };
+    await page.clock.install({ time: new Date(h.cst(h.TODAY, '22:30')) });
+    await page.goto(BASE, { waitUntil: 'commit' });
+    await expect.poll(() => hold.go.length).toBeGreaterThan(0);
+    await expect(box(page)).toBeHidden();
+    await page.clock.fastForward(16000);
+    await expect(box(page)).toBeVisible();
+    hold.go.forEach(f => f());
+    hold = null;
+    await h.ready(page);
+    await expect(box(page)).toBeHidden();
+    await expect(page.locator('#me')).toBeVisible();
+  });
+  for (const css of ['base', 'print']) base(`样式 ${css}.css 一直取不下来：提示真的画得出来，重新加载以后正常`, async ({ page }) => {
+    // 要看浏览器真实的绘制记录，不能用假时钟；把 15 秒改短
+    quick = true;
+    hold = { re: new RegExp(`${css}\\.css`), go: [] };
+    await page.goto(BASE, { waitUntil: 'commit' });
+    await expect(box(page)).toBeVisible({ timeout: 10000 });
+    // 样式没到时浏览器什么都不画，光看“可见”不够
+    await expect.poll(() => page.evaluate(() => performance.getEntriesByType('paint').length)).toBeGreaterThan(0);
+    quick = false;
+    hold.go.forEach(f => f());
+    hold = null;
+    await page.getByRole('button', { name: '重新加载' }).click();
+    await h.ready(page);
+    await expect(box(page)).toBeHidden();
+    await expect(h1(page)).toHaveCSS('font-size', '35px');
+  });
+  base('放在后台时不计时，切回来重新数 15 秒', async ({ page }) => {
+    hold = { re: /flow\.js/, go: [] };
+    await page.addInitScript(() => { self.away = true; Object.defineProperty(document, 'hidden', { get: () => self.away }); });
+    await page.clock.install({ time: new Date(h.cst(h.TODAY, '22:30')) });
+    await page.goto(BASE, { waitUntil: 'commit' });
+    await expect.poll(() => hold.go.length).toBeGreaterThan(0);
+    await page.clock.fastForward(60000);
+    await expect(box(page)).toBeHidden();
+    await page.evaluate(() => { self.away = false; document.dispatchEvent(new Event('visibilitychange')); });
+    await page.clock.fastForward(5000);
+    await expect(box(page)).toBeHidden();
+    await page.clock.fastForward(11000);
+    await expect(box(page)).toBeVisible();
+  });
+  base('打开过一次以后，服务器一时拒绝访问，照样用存下的页面打开', async ({ page, browserName }) => {
+    base.skip(browserName !== 'chromium', '离线缓存只在 Chromium 里测；iPhone 上要真机确认');
+    await page.goto(BASE);
+    await h.ready(page);
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.reload();
+    await h.ready(page);
+    lose = /./;
+    await page.reload();
+    await h.ready(page);
+    await expect(h1(page)).toHaveText('符明在等过磅');
+    await expect(box(page)).toBeHidden();
+  });
+  base('图片没取到不算，页面照常能用', async ({ page }) => {
+    lose = /palm|truck/;
+    await page.goto(BASE);
+    await h.ready(page);
+    await page.waitForLoadState();
+    await expect(box(page)).toBeHidden();
+  });
 });

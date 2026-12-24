@@ -1,6 +1,6 @@
-// 装到主屏幕以后断网也能打开。打开页面时先上网取最新版；4 秒取不到或者断网，先用上次存下的，
+// 装到主屏幕以后断网也能打开。打开页面时先上网取最新版；4 秒取不到、断网或者服务器一时拒绝，先用上次存下的，
 // 发了新版时，整套文件都存好了才换过去
-const CACHE = 'hualang-fdce5169a2';
+const CACHE = 'hualang-a6e4d68bf4';
 const VER = CACHE.split('-')[1];
 const FILES = [
   './',
@@ -9,34 +9,34 @@ const FILES = [
   'icon-180.png',
   'icon-192.png',
   'icon-512.png',
-  'js/arrive.js?v=fdce5169a2',
-  'js/back.js?v=fdce5169a2',
-  'js/boot.js?v=fdce5169a2',
-  'js/cars.js?v=fdce5169a2',
-  'js/day.js?v=fdce5169a2',
-  'js/flow.js?v=fdce5169a2',
-  'js/guide.js?v=fdce5169a2',
-  'js/history.js?v=fdce5169a2',
-  'js/ink.js?v=fdce5169a2',
-  'js/mine.js?v=fdce5169a2',
-  'js/page.js?v=fdce5169a2',
-  'js/people.js?v=fdce5169a2',
-  'js/post-books.js?v=fdce5169a2',
-  'js/post-boss.js?v=fdce5169a2',
-  'js/post-make.js?v=fdce5169a2',
-  'js/post-office.js?v=fdce5169a2',
-  'js/post-report.js?v=fdce5169a2',
-  'js/post.js?v=fdce5169a2',
-  'js/seed.js?v=fdce5169a2',
-  'js/settle.js?v=fdce5169a2',
-  'js/sign.js?v=fdce5169a2',
-  'js/staff.js?v=fdce5169a2',
-  'js/store.js?v=fdce5169a2',
-  'js/voucher.js?v=fdce5169a2',
-  'css/base.css?v=fdce5169a2',
-  'css/more.css?v=fdce5169a2',
-  'css/print.css?v=fdce5169a2',
-  'css/yard.woff2?v=fdce5169a2',
+  'js/arrive.js?v=a6e4d68bf4',
+  'js/back.js?v=a6e4d68bf4',
+  'js/boot.js?v=a6e4d68bf4',
+  'js/cars.js?v=a6e4d68bf4',
+  'js/day.js?v=a6e4d68bf4',
+  'js/flow.js?v=a6e4d68bf4',
+  'js/guide.js?v=a6e4d68bf4',
+  'js/history.js?v=a6e4d68bf4',
+  'js/ink.js?v=a6e4d68bf4',
+  'js/mine.js?v=a6e4d68bf4',
+  'js/page.js?v=a6e4d68bf4',
+  'js/people.js?v=a6e4d68bf4',
+  'js/post-books.js?v=a6e4d68bf4',
+  'js/post-boss.js?v=a6e4d68bf4',
+  'js/post-make.js?v=a6e4d68bf4',
+  'js/post-office.js?v=a6e4d68bf4',
+  'js/post-report.js?v=a6e4d68bf4',
+  'js/post.js?v=a6e4d68bf4',
+  'js/seed.js?v=a6e4d68bf4',
+  'js/settle.js?v=a6e4d68bf4',
+  'js/sign.js?v=a6e4d68bf4',
+  'js/staff.js?v=a6e4d68bf4',
+  'js/store.js?v=a6e4d68bf4',
+  'js/voucher.js?v=a6e4d68bf4',
+  'css/base.css?v=a6e4d68bf4',
+  'css/more.css?v=a6e4d68bf4',
+  'css/print.css?v=a6e4d68bf4',
+  'css/yard.woff2?v=a6e4d68bf4',
   'img/acct-day.webp',
   'img/acct-night.webp',
   'img/bay-due-day.webp',
@@ -125,7 +125,7 @@ self.addEventListener('fetch', e => {
   if (r.mode === 'navigate') {
     const net = fetch(r.url, { cache: 'no-cache', credentials: 'same-origin' });
     e.waitUntil(net.then(res => keepPage(res.clone())).catch(() => {}));
-    e.respondWith(late(net.then(res => res.clone()), 4000).catch(() => caches.match('index.html').then(hit => hit || net)));
+    e.respondWith(late(net.then(res => { if (res.status === 429 || res.status >= 500) throw new Error('服务器暂时不给'); return res.clone(); }), 4000).catch(() => caches.match('index.html').then(hit => hit || net)));
     return;
   }
   // 图片、脚本、样式存过的就不再上网取；换了新版，版本号变了，会整套重新存
