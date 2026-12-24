@@ -18,28 +18,58 @@ Y.photo=async(f,what)=>{const text=`${iso()} ${hm()}　${Y.entName?.()||''}　${
  const x=c.getContext('2d'),s=Math.max(11,Math.round(c.width/30));x.drawImage(img,0,0,c.width,c.height);x.fillStyle='rgba(0,0,0,.55)';x.fillRect(0,c.height-s*2,c.width,s*2);x.fillStyle='#fff';x.font=`${s}px sans-serif`;x.textBaseline='middle';x.fillText(text,s*.6,c.height-s);return c.toDataURL('image/jpeg',.8)};
 Y.badPhoto=()=>Y.later('这张照片读不出来','可能是文件坏了，或者格式不支持。请重新拍一张，已经填好的都还在。');
 
-// ---- 进度：关掉再打开接着来。只存在这台设备上；换了一天、换了新版就从头开始 ----
-const NAME='hualang-demo',BOX='state',KEY='now';let db=null,timer=0,parts={},writing=Promise.resolve(),off=false;
+// ---- 手打的数：中文输入法打出的全角数字、小数点、逗号照样认；空格和千分位去掉 ----
+Y.half=v=>String(v??'').normalize('NFKC').replace(/。/g,'.').replace(/[,\s]/g,'');
+// 单号不去中间的空格：“1 2”不是 12
+Y.no=v=>String(v??'').normalize('NFKC').trim();
+Y.num=v=>{const s=Y.half(v);return /^\d+(\.\d+)?$/.test(s)?+s:NaN};
+// 重量和扣杂率最多一位小数，和单据上印的一致，单据上的数自己才加得起来
+Y.one=v=>/^\d+(\.\d0*)?$/.test(Y.half(v));
+
+// ---- 进度：关掉再打开接着来。只存在这台设备上；隔了一夜再打开、换了新版就从头开始 ----
+const NAME='hualang-demo',BOX='state',KEY='now',REST=6*36e5,NOROOM='这台设备存不下演示进度，关掉再打开会回到初始数据。';let db=null,tx=null,timer=0,parts={},off=false,dirty=false,busy=false;
 Y.part=(k,get,set)=>{parts[k]={get,set}};
 const open=()=>new Promise((ok,no)=>{const r=indexedDB.open(NAME,1);r.onupgradeneeded=()=>r.result.objectStoreNames.contains(BOX)||r.result.createObjectStore(BOX);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);r.onblocked=()=>no(Error('被占用'))});
-const act=(mode,f)=>new Promise((ok,no)=>{const t=db.transaction(BOX,mode),r=f(t.objectStore(BOX));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)});
+const act=(mode,f,now)=>new Promise((ok,no)=>{const t=db.transaction(BOX,mode),r=f(t.objectStore(BOX));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=e=>no(e.target.error||t.error);if(mode==='readwrite')tx=t;if(now)rush()});
+// 催它马上落盘，刚办完就刷新也留得住。火狐催过以后，前面的请求失败了也照样写进去，会冲掉别的窗口：
+// 打开时先试一次，不是这样的才每次都催（safe）；火狐只在关页面那一下催，而且要收得到别的窗口的通知
+let safe=false;const rush=()=>{try{tx?.commit?.()}catch{}};
+const probe=()=>act('readwrite',s=>{s.put(1,'probe');s.add(1,'probe');const r=s.delete('probe');return r},1).then(()=>{},()=>{safe=true});
 const late=(p,ms)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(Error('等太久')),ms))]);
-// day0：这份数据从哪天开始；last：最后一次动手是哪天。开着过了零点接着用，第二天的活也留得住
-let day0=iso(),last=day0;
-const flush=()=>{clearTimeout(timer);timer=0;if(!db||off)return;const now={v:VER,day0,last,S:Object.fromEntries(Object.entries(parts).map(([k,p])=>[k,p.get()]))};
- writing=act('readwrite',s=>s.put(now,KEY)).catch(e=>{console.warn('进度没存上',e);db=null;Y.toast('这台设备存不下演示进度了，关掉再打开会回到初始数据。')}).then(()=>{if(!timer)root.dataset.saving='0'})};
-Y.save=()=>{if(!db||off)return;root.dataset.saving='1';timer||=setTimeout(flush,250)};
+// 同时开着两个页面：每开一次有自己的记号 me，存的时候注明是接着谁写的（base）。
+// 别的页面已经接手写过，这一页就不能再写，只能载入最新的。
+const me=`${Date.now().toString(36)}${Math.random().toString(36).slice(2,8)}`,after=k=>'after:'+k;let base='none',behind=false,talk=null;
+// again：上一次还没写完又写，先看看现在存的还是不是自己的
+const put=(now,again)=>{const from=base;base=me;return act('readwrite',s=>{if(again){const q=s.get(KEY);q.onsuccess=()=>{if(q.result?.me===me)s.put({...now,me},KEY)};return q}s.add(me,after(from));if(from===me)s.delete(after(me));return s.put({...now,me},KEY)}).then(()=>talk?.postMessage(me))};
+// 载入以后账号还是这一页原来的，只换数据
+const reload=()=>{try{sessionStorage.setItem(NAME,JSON.stringify(parts.who.get()))}catch{}location.reload()};
+const yieldTo=()=>{if(behind)return;behind=true;Y.toast('别的窗口里有新的进度，点一下页面就载入。')};
+try{talk=new BroadcastChannel(NAME);talk.onmessage=()=>db&&yieldTo()}catch{}
+for(const [on,e] of[[window,'focus'],[document,'visibilitychange'],[document,'pointerdown'],[document,'keydown']])on.addEventListener(e,ev=>{if(!behind||document.hidden)return;ev.stopImmediatePropagation();reload()},true);
+// day0：这份数据从哪天开始；last：最后一次动手是什么时候。开着过了零点接着用，第二天的活也留得住
+let day0=iso(),last=Date.now();
+// 只是点一下、什么都没改的不写，免得别的窗口白白重新载入；收不到通知的浏览器借这一下看看别的窗口写过没有
+let kept='';const all=()=>Object.fromEntries(Object.entries(parts).map(([k,p])=>[k,p.get()])),mark=S=>day0+JSON.stringify(S);Y.mark=()=>{kept=mark(all())};
+const peek=()=>talk||act('readonly',s=>s.get(KEY)).then(w=>{if(!busy&&(w?.me||'none')!==base)yieldTo()}).catch(e=>console.warn('看不到别的窗口存的进度',e));
+const flush=force=>{clearTimeout(timer);timer=0;if(force&&busy&&talk)rush();if(!db||off||behind||!dirty||(busy&&!force))return;dirty=false;const S=all(),sign=mark(S),again=busy;if(sign===kept){if(!busy)root.dataset.saving='0';peek();return}kept=sign;busy=true;const now={v:VER,day0,last,S},done=put(now,again);if(again)tx=null;else if(safe||(force&&talk))rush();
+ done.catch(e=>{if(e?.name==='ConstraintError')return yieldTo();console.warn('进度没存上',e);db=null;Y.toast(NOROOM)}).then(()=>{busy=false;if(dirty)return flush();root.dataset.saving='0'})};
+// 打开时的摆放不算动过，不写；写一次就等于告诉别的窗口“这边更新了”
+Y.save=()=>{if(!db||off||behind||root.dataset.ready!=='1')return;root.dataset.saving='1';dirty=true;timer||=setTimeout(flush,0)};
 Y.canSave=()=>!!db;
-Y.toast=msg=>{const t=document.querySelector('#toast');t.textContent=msg;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),3600)};
+let hush=0;Y.toast=msg=>{const t=document.querySelector('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(hush);hush=setTimeout(()=>t.classList.remove('on'),3600)};
 Y.day0=()=>day0;
-Y.forget=()=>{day0=last=iso();Y.save()};
+Y.forget=()=>{day0=iso();last=Date.now();Y.save()};
 // 读回上次的进度。返回要告诉用户的话；没有存过就返回空
-Y.restore=async()=>{let was;try{db=await late(open(),1500);db.onversionchange=()=>{db?.close();db=null};was=await late(act('readonly',s=>s.get(KEY)),1500)}catch(e){db=null;return ''}
+Y.restore=async()=>{let was,who=null;try{who=JSON.parse(sessionStorage.getItem(NAME));sessionStorage.removeItem(NAME)}catch{}
+ try{db=await late(open(),1500);db.onversionchange=()=>{db?.close();db=null};probe();was=await late(act('readonly',s=>s.get(KEY)),1500)}catch(e){console.warn('进度存不了',e);db=null;return NOROOM}
  if(!was?.S)return '';
+ base=was.me||'none';
  // 旧版演示页存的是另一种格式，版本对不上就不用
  if(was.v!==VER)return '演示页更新过，已经换成新的初始数据。';
- if(was.last!==iso())return '换了一天，已经换成今天的初始数据。';
- try{for(const k in parts)if(k in was.S)parts[k].set(structuredClone(was.S[k]));day0=was.day0;last=was.last;return '接着上次的进度。'}catch(e){console.warn('进度读不回来',e);off=true;Y.fresh();off=false;return '上次的进度读不出来，已经换成初始数据。'}};
-for(const e of['click','input','change','pointerup'])document.addEventListener(e,()=>{if(root.dataset.ready!=='1')return;last=iso();Y.save()});
-addEventListener('pagehide',flush);document.addEventListener('visibilitychange',()=>{if(document.hidden&&timer)flush()});
+ if(iso(was.last)>iso())return '设备的日期往回调过，已经换成今天的初始数据。';
+ // 过了零点还在接着办的不算换了一天：昨天没办完的活、没收的工都要留着
+ if(iso(was.last)!==iso()&&Date.now()-was.last>REST)return '换了一天，已经换成今天的初始数据。';
+ try{if(who)was.S.who=who;for(const k in parts)if(k in was.S)parts[k].set(structuredClone(was.S[k]));day0=was.day0;last=was.last;return who?'已经载入别的窗口里的最新进度。':'接着上次的进度。'}catch(e){console.warn('进度读不回来',e);off=true;Y.fresh();off=false;return '上次的进度读不出来，已经换成初始数据。'}};
+for(const e of['click','input','change','pointerup'])document.addEventListener(e,()=>{if(root.dataset.ready!=='1')return;last=Math.max(last,Date.now());Y.save()});
+addEventListener('pagehide',()=>flush(true));document.addEventListener('visibilitychange',()=>{if(document.hidden)flush(true)});
 }

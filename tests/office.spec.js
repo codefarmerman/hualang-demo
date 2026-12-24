@@ -96,6 +96,7 @@ test.describe('到货验收', () => {
     await fill(page, '#f-cut', '12');
     await expect(page.locator('#aq')).toHaveText('1,191 斤');
     await dock(page, '先登记，签收单后补');
+    await sheet(page, '确认登记');
     const r = await led(page, F => { const s = F.s().ships.find(s => s.cust === '湖南某食品厂'), g = F.byGrade([s]); return [F.netOf(s), F.shipAmt(s), F.sum(g, x => x.jin), F.sum(g, x => x.amt), g.map(x => [x.c, Math.round(x.jin * 100) / 100])]; });
     expect(r[0]).toBe(1191);
     expect(r[1]).toBe(165747.5);
@@ -120,6 +121,7 @@ test.describe('到货验收', () => {
     await fill(page, '#f-cut', '1203');
     await expect(page.locator('#ah')).toContainText('全部不收');
     await dock(page, '标成待处理');
+    await sheet(page, '标成待处理');
     await expect(main(page)).toContainText('客户全部不收');
     expect(await led(page, F => F.s().ships.filter(s => s.st === 'ok').length)).toBe(1);
     await job(page, '湖南某食品厂');
@@ -166,7 +168,7 @@ test.describe('厂长', () => {
     await sheet(page, '回去改');
     expect(await led(page, F => F.unpriced().length)).toBe(1);
     await dock(page, '定价');
-    await sheet(page, '没错');
+    await sheet(page, '按此单价');
     expect(await led(page, F => F.tickets().find(t => t.no === '0013126').price)).toBe(23.41);
   });
   test('几车同一个价：勾上的才填，填完还要点定价；定价带上厂长签名', async ({ page }) => {
@@ -189,6 +191,9 @@ test.describe('厂长', () => {
     await post(page, Y => Y.post('price', { p: {} }));
     await tap(page, '[data-do="reprice:0013124"]');
     await page.locator('#rp').fill('17.5');
+    await tap(page, '#sheet .btn.go');
+    await expect(page.locator('#rh')).toHaveText('还差改价原因。');
+    await sheet(page, '单价录错');
     await tap(page, '#sheet .btn.go');
     expect(await led(page, F => F.tickets().find(t => t.no === '0013124').price)).toBe(17.5);
     await led(page, F => { F.cutOff(); });
@@ -303,9 +308,9 @@ test.describe('发票号', () => {
     for (const k of ['cash', 'sale']) { await as(page, k); await expect(main(page).locator('[data-f^="pays"],[data-f^="ships"]')).toHaveCount(0); }
     await as(page, 'acct');
     await tap(page, '[data-do="tab:inv"]');
-    await expect(h1(page)).toHaveText('差 2 个发票号');
+    await expect(h1(page)).toHaveText('2 个发票号待填');
     await tap(page, page.locator('.fill button').first());
-    await expect(h1(page)).toHaveText('差 2 个发票号');
+    await expect(h1(page)).toHaveText('2 个发票号待填');
     await page.locator('.fill input').first().fill('<b>示例 001');
     await tap(page, page.locator('.fill button').first());
     await expect(main(page)).toContainText('＜b＞示例 001');

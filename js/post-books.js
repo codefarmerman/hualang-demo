@@ -1,16 +1,15 @@
 {
 // 账和追溯：青果账、干果收发存、各批进出料、从出库单倒查到车。都只是看，不办事
-const Y=self.yard,{f1}=Y,F=Y.flow,{PAGE,ACT,ui}=Y,{grp,line,refresh}=ui,{when,sum}=F;
+const Y=self.yard,{f1}=Y,F=Y.flow,{PAGE,ACT,ui}=Y,{grp,line,refresh,logs:log}=ui,{when,sum}=F;
 const pct=(a,b)=>`${(a/b*100).toFixed(1)}%`;
 // 一本账：几行加减，最后一行是结果
-const eq=(h,rows,real,what)=>{const ok=Math.abs(rows.at(-1)[2]-real)<.05;return `<div class="card eq"><h3>${h}</h3><dl>${rows.map(([s,t,v],i)=>`<div${i===rows.length-1?' class="tot"':''}><dt><i>${s}</i>${t}</dt><dd>${f1(v)}</dd></div>`).join('')}</dl><p class="tick${ok?'':' no'}">${ok?`对得平，和${what}一致`:`对不平：${what}是 ${f1(real)} 斤，请核查`}</p></div>`};
-const log=(h,ks)=>{const xs=F.s().log.filter(x=>ks.includes(x.k)).slice(0,10);return grp(h,xs.map(x=>line(x.k,x.id?`${x.x}，单号 ${F.sn(x.id)}`:x.x,Y.ago(x.at))).join(''),'flowlog')};
+const eq=(h,rows,real,what)=>{const ok=Math.abs(rows.at(-1)[2]-real)<.05;return `<div class="card eq"><h3 aria-level="2">${h}</h3><dl>${rows.map(([s,t,v],i)=>`<div${i===rows.length-1?' class="tot"':''}><dt><i>${s}</i>${t}</dt><dd>${f1(v)}</dd></div>`).join('')}</dl><p class="tick${ok?'':' no'}">${ok?`对得平，和${what}一致`:`对不平：${what}是 ${f1(real)} 斤，请核查`}</p></div>`};
 PAGE.green={role:'kiln',free:true,sub:true,scene:'hall',view:()=>{const g=F.green(),by=F.s().lines.map(l=>{const xs=g.fed.filter(x=>x.k===l.k);return{k:l.k,n:xs.length,jin:sum(xs,x=>x.jin)}}).filter(x=>x.n);
- return{h:'青果账',sub:'过了磅、还没进线的货',html:eq('今天，单位斤',[['','昨天剩下没进线的',g.open],['＋','今天过磅的',g.inn],...(g.back?[['＋','以前进的线，今天退回',g.back]]:[]),['－','今天进线的',g.out],['＝','还没进线的',g.end]],g.real,'等进线的车加起来')
- +grp('今天各条线进料',by.map(x=>line(`${x.k}号线`,`${x.n} 车`,f1(x.jin),'斤')).join('')||'<li><div class="mut">今天还没有进线</div></li>')+log('生产流水',['进线','进线退回','开始生产','出料'])+'<p class="fine">青果没有实际的仓库，过了磅就等着进线，这里只记账。</p>',dock:[['go','@up','返回']]}}};
+ return{h:'青果账',sub:'过了磅、还没进线的货',html:eq('今天，单位斤',[['','昨天剩下没进线的',g.open],['＋','今天过磅的',g.inn],...(g.back?[['＋','以前进的线，今天退回',g.back]]:[]),...(g.fix?[[g.fix>0?'＋':'－','以前过磅的，今天更正或作废',Math.abs(g.fix)]]:[]),['－','今天进线的',g.out],['＝','还没进线的',g.end]],g.real,'等进线的车加起来')
+ +grp('今天各条线进料',by.map(x=>line(`${x.k}号线`,`${x.n} 车`,f1(x.jin),'斤')).join('')||'<li><div class="mut">今天还没有进线</div></li>')+log('生产流水',['进线','进线退回','开始生产','出料','出料更正','出料核对','过磅更正','磅单作废'])+'<p class="fine">青果没有实际的仓库，过了磅就等着进线，这里只记账。</p>',dock:[['go','@up','返回']]}}};
 PAGE.drybook={role:'wh',free:true,sub:true,scene:'store',view:()=>{const d=F.dryDay();
  return{h:'干果收发存',sub:'统货，不分级',html:eq('今天，单位斤',[['','早上开工时',d.open],['＋','出料入库',d.inn],['－','销售出库，按装车实重',d.out],['＝','现在库里',d.end]],d.real,'逐批库存加起来')
- +grp('现在库里是哪几批',F.s().lots.map(l=>line(`${l.line}号线`,`${when(l.at)} 入库 ${f1(l.jin)} 斤`,f1(l.left),'斤')).join('')||'<li><div class="mut">现在是空的</div></li>')+log('干果流水',['干果入库','销售出库','到货验收'])+'<p class="fine">装车时从最早的一批开始扣。等级和价格在卖的时候由销售填。</p>',dock:[['go','@up','返回']]}}};
+ +grp('现在库里是哪几批',F.s().lots.map(l=>line(`${l.line}号线`,`${when(l.at)} 入库 ${f1(l.jin)} 斤`,f1(l.left),'斤')).join('')||'<li><div class="mut">现在是空的</div></li>')+log('干果流水',['干果入库','干果退回','销售出库','到货验收','验收更正'])+'<p class="fine">装车时从最早的一批开始扣。等级和价格在卖的时候由销售填。</p>',dock:[['go','@up','返回']]}}};
 PAGE.runs={role:'kiln',free:true,sub:true,scene:'hall',view:()=>{const xs=F.s().dry;
  return{h:'各批进出料',sub:'出干率是出料除以入料',html:`<div class="card"><table class="tb"><thead><tr><th>线</th><th>出料</th><th class="n">入料</th><th class="n">出料</th><th class="n">出干率</th></tr></thead><tbody>${xs.slice(0,16).map(x=>`<tr><td>${x.line}号</td><td>${Y.dayName(Y.iso(x.at))}</td><td class="n">${f1(x.load)}</td><td class="n">${f1(x.jin)}</td><td class="n"><b>${pct(x.jin,x.load)}</b></td></tr>`).join('')}</tbody></table></div><p class="fine">重量单位斤。平常在 15% 到 40% 之间。</p>`,dock:[['go','@up','返回']]}}};
 // ---- 追溯 ----

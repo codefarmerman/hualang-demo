@@ -75,7 +75,7 @@ test('厂长看得到所有岗位，但别人的事一件都办不了', async ({
   }
   // 收工检查也只能看
   await tap(page, '[data-do="look:yardlog"]');
-  await main(page).locator('[data-a="closing"]').click();
+  await tap(page, main(page).locator('[data-a="closing"]'));
   await expect(h1(page)).toHaveText('还有 2 件事');
   await expect(page.locator('#day .job[disabled]')).toHaveCount(1);
   expect(await h.book(page)).toBe(was);
@@ -109,7 +109,7 @@ test('会计能看出纳和销售，但点不动', async ({ page }) => {
   for (const [p, j] of [['sale', '[data-do^="sold:"]'], ['cash', '[data-a="closing"], .job']]) {
     await page.evaluate(p => self.yard.post(p), p);
     await expect(h.sub(page)).toContainText('只看');
-    if (p === 'sale') { await main(page).locator(j).first().click(); await expect(main(page)).toContainText('装车实重'); await expect(page.locator('#dock .btn')).toHaveText('返回'); await tap(page, '#back'); }
+    if (p === 'sale') { await tap(page, main(page).locator(j).first()); await expect(main(page)).toContainText('装车实重'); await expect(page.locator('#dock .btn')).toHaveText('返回'); await tap(page, '#back'); }
   }
   expect(await h.book(page)).toBe(was);
 });

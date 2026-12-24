@@ -68,7 +68,7 @@ test.describe('过了零点', () => {
     await h.weigh(page);
     const t = await led(page, (F, a, Y) => ({ id: F.tickets()[0].id, d: F.tickets()[0].d, n: F.tickets(Y.today()).length }));
     expect(t).toEqual({ id: `S1-QG-${d1.replace(/-/g, '')}-001`, d: d1, n: 1 });
-    expect(await led(page, F => { const g = F.green(), d = F.dryDay(); return [Math.abs(g.open + g.inn + g.back - g.out - g.end) < 0.06, g.open > 0, Math.abs(d.open + d.inn - d.out - F.stock()) < 0.06]; })).toEqual([true, true, true]);
+    expect(await led(page, F => { const g = F.green(), d = F.dryDay(); return [Math.abs(g.open + g.inn + g.back + g.fix - g.out - g.end) < 0.06, g.open > 0, Math.abs(d.open + d.inn - d.out - F.stock()) < 0.06]; })).toEqual([true, true, true]);
     // 昨天没定价的还能定，昨天还能收工，收的是昨天
     await priceAll(page);
     await tap(page, '#late');
