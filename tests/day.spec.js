@@ -4,7 +4,7 @@ const { test, expect, tap, dock, as, h1, led } = h;
 
 const end = page => tap(page, '#end');
 // 把等定价的车都定上价
-const priceAll = page => led(page, F => { for (const t of F.unpriced()) F.setPrice(t.no, 8.6); });
+const priceAll = page => led(page, F => { for (const t of F.unpriced()) F.setPrice(t.no, 18); });
 
 test('没过磅、没签字、没定价、缺号都拦着；没进线、没签收、没付款只提醒', async ({ page }) => {
   await h.open(page);
@@ -85,7 +85,7 @@ test.describe('过了零点', () => {
     await h.weigh(page, { stop: 'sign' });
     await page.clock.runFor('03:00');
     await h.sign(page);
-    const v = await led(page, F => { F.setPrice('0013127', 8.6); return self.yard.voucher(F.docs().find(d => d.o.no === '0013127')); });
+    const v = await led(page, F => { F.setPrice('0013127', 18); return self.yard.voucher(F.docs().find(d => d.o.no === '0013127')); });
     expect(v).toContain('S1-QG-20261215-007');
     expect(v).toContain('2026-12-15 23:5');
     expect(v).toContain('12-16 00:0');

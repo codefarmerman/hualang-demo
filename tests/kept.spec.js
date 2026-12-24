@@ -15,7 +15,7 @@ test('过磅一提交，生产就看得到、能进线；没签字的不能定�
   await dock(page, '去定价');
   await expect(main(page)).toContainText('1 辆车还没签过磅确认');
   await expect(page.getByLabel('符明的单价')).toHaveCount(0);
-  expect(await led(page, F => F.setPrice('0013127', 8.6))).toBe(false);
+  expect(await led(page, F => F.setPrice('0013127', 18))).toBe(false);
   await as(page, 'kiln');
   await job(page, '符明');
   await tap(page, page.locator('#sheet [data-do^="feed:"], #post [data-do^="feed:"]').locator('visible=true').and(page.locator(':enabled')).first());
@@ -76,7 +76,7 @@ test('没有上一车可照时不给假参考价，也不拿它比三成', async
   await as(page, 'boss');
   await dock(page, '去定价');
   await expect(main(page).locator('[data-do="same:0013126"]')).toHaveCount(0);
-  await page.getByLabel('林春的单价').fill('20');
+  await page.getByLabel('林春的单价').fill('40');
   await expect(page.locator('[data-h="0013126"]')).toHaveText('');
 });
 
@@ -112,11 +112,11 @@ test('定价页看得到依据；点进单子再回来，填到一半的价还�
   const b = main(page).locator('.basis', { hasText: '0013127' });
   await expect(b).toContainText('扣杂 3%');
   await expect(b.locator('img')).toHaveCount(2);
-  await page.getByLabel('林春的单价').fill('8.7');
+  await page.getByLabel('林春的单价').fill('18.7');
   await tap(page, b);
   await expect(h1(page)).toHaveText('符明这车');
   await tap(page, '#back');
-  await expect(page.getByLabel('林春的单价')).toHaveValue('8.7');
+  await expect(page.getByLabel('林春的单价')).toHaveValue('18.7');
   await expect(main(page)).toContainText('郑文海');
 });
 
@@ -157,7 +157,7 @@ test('仓管翻看出库单和入库单，单据上没有价格', async ({ page 
 
 test('还有付不了的货款时，不说今天的款付完了', async ({ page }) => {
   await h.open(page);
-  await led(page, F => { F.cutOff(); for (const b of F.s().pays.filter(b => b.st === 'open')) F.pay(b.id, b.amt, 'sample'); F.setPrice('0013126', 8.6); F.cutOff(); for (const b of F.s().pays.filter(b => b.st === 'open')) F.pay(b.id, b.amt, 'sample'); });
+  await led(page, F => { F.cutOff(); for (const b of F.s().pays.filter(b => b.st === 'open')) F.pay(b.id, b.amt, 'sample'); F.setPrice('0013126', 18); F.cutOff(); for (const b of F.s().pays.filter(b => b.st === 'open')) F.pay(b.id, b.amt, 'sample'); });
   await as(page, 'cash');
   await expect(h1(page)).toHaveText('1 车付不了');
 });
@@ -227,7 +227,7 @@ test('刚点用这个读数、车还在开走就离场：首页回到没有车�
 
 const closeDay = async page => {
   await h.weigh(page);
-  await led(page, F => { for (const t of F.unpriced()) F.setPrice(t.no, 8.6); });
+  await led(page, F => { for (const t of F.unpriced()) F.setPrice(t.no, 18); });
   await tap(page, '#end');
   await dock(page, '收工');
   await dock(page, '回首页');
@@ -272,4 +272,33 @@ test('磅上有车时，演示路线不会跳去给别的车签字', async ({ pa
   await tap(page, page.locator('#sheet button', { hasText: '卖货人签字离场' }));
   await expect(page.locator('#sheet')).toContainText('先把林春这车称完');
   expect(await page.evaluate(() => self.yard.onsite().filter(c => c.st === 'read').length)).toBe(1);
+});
+
+// ---- 演示数据的行情（用户 2026-12-24：定价一般在 10～40 元） ----
+test('收购单价都在每斤 10～40 元，报表里以前的日子也一样；干果卖价高过青果成本', async ({ page }) => {
+  await h.open(page);
+  for (const e of [0, 1]) {
+    await as(page, 'boss', e);
+    const r = await led(page, (F, a, Y) => {
+      const xs = Y.history.days(), t = Y.history.total(xs), s = F.s(), sold = [...s.orders, ...s.ships].flatMap(o => o.items.map(i => i.p));
+      return { mn: t.mn, mx: t.mx, now: s.tickets.filter(t => t.price).map(t => t.price), cost: 18.5 / 0.22, low: F.sum([...s.orders, ...s.ships], o => F.soAmt(o)) / F.sum([...s.orders, ...s.ships], o => F.soJin(o)), sold };
+    });
+    expect(r.mn).toBeGreaterThanOrEqual(10);
+    expect(r.mx).toBeLessThanOrEqual(40);
+    for (const p of r.now) { expect(p).toBeGreaterThanOrEqual(10); expect(p).toBeLessThanOrEqual(40); }
+    expect(r.low).toBeGreaterThan(r.cost);
+  }
+  expect(await led(page, F => F.s().pays.every(b => b.amt === F.cents(F.sum(b.nos, n => F.amt(F.s().tickets.find(t => t.no === n))))))).toBe(true);
+});
+
+test('年报金额上了千万，320 像素宽的对比表也不撑出边', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await h.open(page);
+  for (const e of [0, 1]) for (const [m, basis] of [['year', 'year'], ['year', 'season'], ['month', 'year']]) {
+    await page.evaluate(([e, m, basis]) => { const Y = self.yard; Y.setMe('boss', e); Y.useEnt(e); Y.clearPages(); return Y.post('report', { m, basis }); }, [e, m, basis]);
+    await h.idle(page);
+    await page.evaluate(() => { document.querySelector('#post details').open = true; });
+    const over = await page.evaluate(() => [...document.querySelectorAll('#post .card')].filter(c => { const t = c.querySelector('.tb'); return t && t.offsetWidth && t.getBoundingClientRect().right > c.getBoundingClientRect().right - parseFloat(getComputedStyle(c).paddingRight) + 1; }).length);
+    expect(over, `${e} ${m} ${basis}`).toBe(0);
+  }
 });

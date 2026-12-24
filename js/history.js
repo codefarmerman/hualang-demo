@@ -2,15 +2,17 @@
 // 报表用的数。以前的日子是虚构的，按厂和日期固定生成，每次打开都一样；打开演示以来的日子取自实际操作
 const Y=self.yard,{iso,shift}=Y,F=Y.flow,{cents,sum}=F,{SELLERS,sel}=self.yardCars;
 const SEASON=9,LEVEL={9:.5,10:.9,11:1.2,12:1,1:.45}; // 9 月开收，各月来货多少，其余月份不收
+// 收购均价：开收时高、越往后越低，近三个收购季逐季回落，都落在每斤 10～40 元
+const PRICE=[19,24,31],DRIFT={9:1.15,10:1.06,11:1,12:.94,1:.9},season=d=>+d.slice(0,4)-(+d.slice(5,7)<SEASON?1:0);
 const SIZE={1:760,2:840,3:1900,4:700,5:590,6:730},CUST=['湖南某食品厂','广东某商贸行'],SHARE={白上:.82,中条:.04,优果:.06,三开:.04,泡果:.02,小米:.005,大条:.005,货头:.01};
 const rnd=seed=>{let h=2166136261;for(const c of seed)h=Math.imul(h^c.charCodeAt(0),16777619);return()=>{h=Math.imul(h^(h>>>15),2246822507);h=Math.imul(h^(h>>>13),3266489909);h^=h>>>16;return(h>>>0)/4294967296}};
 const blank=d=>({d,n:0,jin:0,amt:0,pj:0,mn:0,mx:0,farm:0,btk:0,bno:0,bwait:0,pre:0,thumb:0,au:0,bad:0,gap:0,unpaid:0,load:0,dry:0,sold:0,stock:0,sellers:{},cust:{},gr:{}});
 const add=(o,k,v)=>{o[k]=(o[k]||0)+v},who=(x,sid,jin,amt)=>{const e=x.sellers[sid]||{jin:0,amt:0};x.sellers[sid]={jin:e.jin+jin,amt:cents(e.amt+amt)}};
 const first=()=>`${+Y.day0().slice(0,4)-2}-0${SEASON}-01`,memo={};
-const past=()=>{const e=Y.me().ent,day0=Y.day0(),id=e+day0;if(memo[id])return memo[id];const pool=e?[6,2,6,3]:[1,2,3,4,5,1],out=[],y0=+first().slice(0,4),near=shift(day0,-30);
+const past=()=>{const e=Y.me().ent,day0=Y.day0(),id=e+day0;if(memo[id])return memo[id];const pool=e?[6,2,6,3]:[1,2,3,4,5,1],out=[],near=shift(day0,-30);
  for(let d=first();d<day0;d=shift(d,1)){const r=rnd(`S${e+1}${d}`),mo=+d.slice(5,7),lv=LEVEL[mo]||0,n=lv&&(r()>.06||shift(d,1)===day0)?Math.max(1,Math.round((e?3:6.5)*lv*(.6+r()*.8))):0,x={...blank(d),n,au:Math.min(5,n),bad:n&&r()<.03?1:0,gap:n&&r()<.05?1:0};
-  const base=7.9+(+d.slice(0,4)-y0)*.2+({9:-.5,10:-.2,11:.1,12:.3,1:.6}[mo]||0)+(r()-.5)*.5;
-  for(let i=0;i<n;i++){const s=sel(pool[Math.floor(r()*pool.length)]),jin=Math.round(SIZE[s.id]*(.75+r()*.5)),p=cents(base+(s.type==='B'?-.25:0)+(r()-.5)*.3),amt=cents(jin*p);
+  const base=PRICE[Math.min(2,season(day0)-season(d))]*(DRIFT[mo]||1)*(.95+r()*.1);
+  for(let i=0;i<n;i++){const s=sel(pool[Math.floor(r()*pool.length)]),jin=Math.round(SIZE[s.id]*(.75+r()*.5)),p=cents(base+(s.type==='B'?.5:0)+(r()-.5)*.6),amt=cents(jin*p);
    x.jin+=jin;x.pj+=jin;x.amt=cents(x.amt+amt);x.mn=x.mn?Math.min(x.mn,p):p;x.mx=Math.max(x.mx,p);who(x,s.id,jin,amt);
    const k=s.type==='A'?'farm':r()<.8?'btk':d>=near?'bwait':'bno';x[k]=cents(x[k]+amt);if(r()<.12)x.pre++;if(r()<.05)x.thumb++}
   out.push(x)}
