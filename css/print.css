@@ -1,0 +1,13 @@
+/* 凭证纸 240 × 140 毫米，一张单据一页 */
+.vou{width:640px;aspect-ratio:12/7;background:#fffef9;color:#1b1b1b;border:1px solid #c9c2b2;padding:14px 18px;font:400 12.5px/1.45 Yard,"PingFang SC","Microsoft YaHei",sans-serif;transform-origin:0 0;position:relative;color-scheme:light}
+.vou h4{margin:0;text-align:center;font-size:18px;font-weight:700;letter-spacing:2px}.vou .m{display:flex;justify-content:space-between;gap:8px;font-size:11.5px;color:#444;margin:4px 0 6px}
+.vou table{width:100%;border-collapse:collapse;font-size:12px}.vou td,.vou th{border:1px solid #9b9484;padding:3px 5px;text-align:center;font-weight:400}.vou th{background:#f1ece0}
+.vou .sg{display:flex;gap:12px;min-height:92px;align-items:flex-start;margin-top:8px}.vou .sg div{flex:1;font-size:11.5px;color:#444}.vou .sg .gap{flex:none;width:112px}.vou .sg img{height:42px;max-width:100%;object-fit:contain;object-position:0 50%;display:block}
+.vou .flag{color:#b42318}.vou .sg .flag{margin:8px 0;font-size:13px;line-height:1.4;color:#b42318}.vou .sg .hand{font-size:22px;color:#1d2f6b}.vou .qr{position:absolute;right:16px;bottom:14px;text-align:center;font-size:10px;color:#666}
+.sheets{margin:4px -8px 10px}.vbox{position:relative;overflow:hidden;border-radius:4px;cursor:zoom-in;margin-bottom:14px;box-shadow:0 14px 22px -16px rgba(0,0,0,.6)}.vbox.zoom{overflow:auto;cursor:zoom-out}.vbox>button{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none}.vbox:has(>button:focus-visible){outline:3px solid #1469b8;outline-offset:3px}
+#paper{display:none}
+@page{size:240mm 140mm;margin:0}
+@media print{
+body.printing{background:#fff}body.printing>*{display:none!important}body.printing>#paper{display:block!important}
+#paper .pg{position:relative;width:240mm;height:139.5mm;overflow:hidden;break-after:page;print-color-adjust:exact;-webkit-print-color-adjust:exact}#paper .pg:last-child{break-after:auto}#paper .vou{position:absolute;top:0;border:0;background:#fff}
+}
