@@ -92,6 +92,7 @@ test.describe('过磅', () => {
     await as(page, 'boss');
     await post(page, Y => Y.post('price', { p: {} }));
     await expect(main(page).locator(`[data-do="slip:${no}"]`).first()).toContainText('扣杂 0.1 斤');
+    await tap(page, main(page).locator('.dp', { hasText: '今天的价' }).locator('summary'));
     await tap(page, main(page).locator(`[data-do="slip:${no}"]`).first());
     await expect(main(page)).toContainText('按斤扣');
     await expect(main(page)).not.toContainText('0%');

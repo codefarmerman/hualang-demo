@@ -24,7 +24,7 @@ test('过磅一提交，生产就看得到、能进线；没签字的不能定�
   await as(page, 'scale');
   await h.sign(page).catch(async () => { await tap(page, '#dock .btn.go'); await h.sign(page); });
   // 签完字，自动按当天的价
-  expect(await led(page, F => [F.unpriced().length, F.tickets()[0].no, F.tickets()[0].price])).toEqual([0, '0013127', 18]);
+  expect(await led(page, F => [F.unpriced().length, F.tickets()[0].no, F.tickets()[0].price])).toEqual([2, '0013127', 18]);
 });
 
 for (const [where, go, back] of [['满车读数时', async p => { await tap(p, '#dock [data-a="weigh"]'); }, '1,630.0 公斤'], ['卸货时', async p => { await h.toForm(p); }, '符明在卸货']]) {
@@ -77,7 +77,7 @@ test('前面没有定过价时不给假参考价，也不拿它比三成', async
   await page.evaluate(() => { self.yard.history.days = () => []; return self.yard.post('price', { p: {} }); });
   await expect(main(page).locator('[data-do^="same:"]')).toHaveCount(0);
   await page.getByLabel('今天的收购价').fill('40');
-  await expect(main(page).locator('.dp .hint')).toHaveText('');
+  await expect(main(page).locator('.dp .hint')).toHaveText(['', '']);
 });
 
 test('收发存按零点结存往下算：实物被动过就报对不平', async ({ page }) => {
@@ -109,15 +109,17 @@ test('定价页列出当天每一车；点进单子再回来，填到一半的�
   await h.weigh(page, { ded: { mode: 'pct', v: 3 } });
   await as(page, 'boss');
   await dock(page, '去定价');
-  await expect(main(page).locator('.cp')).toHaveCount(7);
+  await expect(main(page).locator('.cp')).toHaveCount(9); // 昨天 2 车，今天 7 车
   const b = main(page).locator('.cp', { hasText: '0013127' });
   await expect(b).toContainText('扣杂');
   await expect(b.locator('img')).toHaveCount(1);
   await page.getByLabel('今天的收购价').fill('18.7');
+  await tap(page, main(page).locator('.dp', { hasText: '今天的价' }).locator('summary'));
   await tap(page, b);
   await expect(h1(page)).toHaveText('符明这车');
   await tap(page, '#back');
   await expect(page.getByLabel('今天的收购价')).toHaveValue('18.7');
+  await expect(b).toBeVisible(); // 展开的车还开着
   await expect(main(page)).toContainText('郑文海');
 });
 
@@ -158,10 +160,10 @@ test('仓管翻看出库单和入库单，单据上没有价格', async ({ page 
 
 test('还有付不了的货款时，不说今天的款付完了', async ({ page }) => {
   await h.open(page);
-  await led(page, F => { F.cutOff(); for (const b of F.s().pays.filter(b => b.st === 'open')) F.pay(b.id, b.amt, 'sample'); F.setPrice(self.yard.today(), 18); F.cutOff(); for (const b of F.s().pays.filter(b => b.st === 'open')) F.pay(b.id, b.amt, 'sample'); });
+  await led(page, F => { F.cutOff(); for (const b of F.s().pays.filter(b => b.st === 'open')) F.pay(b.id, b.amt, 'sample'); for (const d of new Set(F.unpriced().map(t => t.d))) F.setPrice(d, 18); F.cutOff(); for (const b of F.s().pays.filter(b => b.st === 'open')) F.pay(b.id, b.amt, 'sample'); });
   await as(page, 'cash');
   expect(await led(page, F => F.unpriced().length)).toBe(0);
-  await expect(h1(page)).toHaveText('2 车付不了'); // 吉文昨天、今天各一车
+  await expect(h1(page)).toHaveText('2 车付不了'); // 吉文前天、今天各一车
 });
 
 test('过了零点前面没收工：各岗位首页都提示，只有地磅和出纳能去收；前几天的能翻看', async ({ page }) => {
@@ -183,7 +185,7 @@ test('收工检查里不拦收工的事，自己看得到的可以直接去办',
   await as(page, 'cash');
   await tap(page, main(page).locator('[data-a="closing"]'));
   await tap(page, page.locator('#day [data-go="cash"]').first());
-  await expect(h1(page)).toHaveText('4 人等截单');
+  await expect(h1(page)).toHaveText('5 人等截单');
   await as(page, 'scale');
   await tap(page, '#end');
   await expect(page.locator('#day [data-go]')).toHaveCount(0);
