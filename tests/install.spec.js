@@ -276,7 +276,7 @@ test('开着过了零点又接着办的活，再打开还在；没动过的，�
   await h.weigh(page);
   await reload(page);
   await expect(page.locator('#toast')).toContainText('接着上次');
-  expect(await led(page, F => F.s().tickets.length)).toBe(13); // 开场 11 车，加两车
+  expect(await led(page, F => F.s().tickets.length)).toBe(15); // 开场 13 车，加两车
   await h.saved(page);
   await page.clock.setSystemTime(new Date('2026-12-19T08:00:00+08:00'));
   await page.reload();

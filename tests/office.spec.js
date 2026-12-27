@@ -133,12 +133,12 @@ test.describe('到货验收', () => {
 
 test.describe('厂长', () => {
   const open = async page => { await h.open(page); await as(page, 'boss'); };
-  test('一登录就有事可办：今天没定价、两张单待签字；办完就清空', async ({ page }) => {
+  test('一登录就有事可办：两天没定价、两张单待签字；办完就清空', async ({ page }) => {
     await open(page);
-    await expect(h1(page)).toHaveText('今天还没定价');
-    await expect(h.sub(page)).toHaveText('6 车在等，还有 2 张单等签字');
+    await expect(h1(page)).toHaveText('2 天的价还没定');
+    await expect(h.sub(page)).toHaveText('8 车在等，还有 2 张单等签字');
     await dock(page, '去定价');
-    await tap(page, '[data-do^="same:"]');
+    for (const i of [0, 1]) await tap(page, main(page).locator('[data-do^="same:"]').nth(i));
     await dock(page, '定价');
     await expect(h1(page)).toHaveText('今天的价定好了');
     await dock(page, '回首页');
@@ -154,23 +154,23 @@ test.describe('厂长', () => {
       await dock(page, '去定价');
       await page.getByLabel('今天的收购价').fill(v);
       await dock(page);
-      expect(await led(page, F => F.unpriced().length)).toBe(6);
+      expect(await led(page, F => F.unpriced().length)).toBe(8);
     });
   }
-  test('和前一天差三成以上要再问一遍', async ({ page }) => {
+  test('和上一次的价差三成以上要再问一遍', async ({ page }) => {
     await open(page);
     await dock(page, '去定价');
-    const v = page.getByLabel('今天的收购价'), hint = main(page).locator('.dp .hint');
-    await v.fill('23.4'); // 昨天 18，刚好三成，不问
+    const v = page.getByLabel('今天的收购价'), hint = main(page).locator('.dp', { hasText: '今天的价' }).locator('.hint');
+    await v.fill('23.4'); // 前天 18，刚好三成，不问
     await expect(hint).toHaveText('');
     await v.fill('23.41');
     await expect(hint).toContainText('三成');
     await dock(page, '定价');
     await sheet(page, '回去改');
-    expect(await led(page, F => F.unpriced().length)).toBe(6);
+    expect(await led(page, F => F.unpriced().length)).toBe(8);
     await dock(page, '定价');
     await sheet(page, '按此单价');
-    expect(await led(page, F => [F.unpriced().length, F.s().prices[self.yard.today()].p])).toEqual([0, 23.41]);
+    expect(await led(page, F => [F.unpriced().length, F.s().prices[self.yard.today()].p])).toEqual([2, 23.41]);
   });
   test('批量签字：去掉勾的留着，其余签上；一张都没勾时不能签', async ({ page }) => {
     await open(page);

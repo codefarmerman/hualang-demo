@@ -5,12 +5,12 @@ const { test, expect, tap, dock, as, h1, led } = h;
 const end = page => tap(page, '#end');
 const { priceAll } = h;
 
-test('没过磅、没签字、没定价、缺号都拦着；没进线、没签收、没付款只提醒', async ({ page }) => {
+test('没过磅、没签字、缺号都拦着；没定价、没进线、没签收、没付款只提醒', async ({ page }) => {
   await h.open(page);
   await end(page);
-  await expect(h1(page)).toHaveText('还有 2 件事');
+  await expect(h1(page)).toHaveText('还有 1 件事');
   await expect(page.locator('.duty')).toContainText('符明');
-  await expect(page.locator('#boss')).toContainText('今天的收购价6 车在等');
+  await expect(page.locator('.soft li', { hasText: '还没定价' })).toContainText('6车');
   await expect(page.locator('.soft')).not.toContainText('定了价还没付款'); // 今天还没定价，谈不上付款
   for (const s of ['还没进生产线', '干果仓还没签收', '厂长还没签字']) await expect(page.locator('.soft')).toContainText(s);
   await page.evaluate(() => self.yard.DO.shutDay());
@@ -19,9 +19,9 @@ test('没过磅、没签字、没定价、缺号都拦着；没进线、没签�
   await expect(h1(page)).toHaveText('符明在等过磅');
 });
 
-test('当天的价只算一件事；定了价没付款的提醒付款', async ({ page }) => {
+test('没定价不算要办完的事；定了价没付款的提醒付款', async ({ page }) => {
   await h.open(page);
-  expect(await page.evaluate(() => self.yard.closing.count())).toBe(2);
+  expect(await page.evaluate(() => self.yard.closing.count())).toBe(1); // 只剩符明还没过磅
   await priceAll(page);
   expect(await page.evaluate(() => self.yard.closing.count())).toBe(1);
   await end(page);
@@ -106,7 +106,7 @@ test.describe('过了零点', () => {
     await end(page);
     await page.clock.runFor('05:00');
     await dock(page, '收工');
-    expect(await led(page, F => Object.keys(F.s().packs).sort())).toEqual(['2026-12-14', '2026-12-15']); // 14 号开场就收过工
+    expect(await led(page, F => Object.keys(F.s().packs).sort())).toEqual(['2026-12-13', '2026-12-14', '2026-12-15']); // 13、14 号开场就收过工
   });
   test('同一个卖货人跨天的车分成两笔付款', async ({ page }) => {
     await h.open(page, '2026-12-15T23:58:00+08:00');
@@ -115,7 +115,7 @@ test.describe('过了零点', () => {
     await h.arrive(page, '符明');
     await h.weigh(page);
     await priceAll(page);
-    expect(await led(page, F => F.cutOff().filter(b => b.name === '符明').map(b => b.d).sort())).toEqual(['2026-12-14', '2026-12-15', '2026-12-16']);
+    expect(await led(page, F => F.cutOff().filter(b => b.name === '符明').map(b => b.d).sort())).toEqual(['2026-12-13', '2026-12-14', '2026-12-15', '2026-12-16']);
   });
   test('昨天进的线今天退回，青果账多记一笔，仍然对得平', async ({ page }) => {
     await h.open(page, '2026-12-15T23:58:00+08:00');

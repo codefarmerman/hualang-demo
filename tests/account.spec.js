@@ -76,7 +76,7 @@ test('厂长看得到所有岗位，但别人的事一件都办不了', async ({
   // 收工检查也只能看
   await tap(page, '.grp [data-do="look:yardlog"]');
   await tap(page, main(page).locator('[data-a="closing"]'));
-  await expect(h1(page)).toHaveText('还有 2 件事');
+  await expect(h1(page)).toHaveText('还有 1 件事');
   await expect(page.locator('#day .job[disabled]')).toHaveCount(1);
   expect(await h.book(page)).toBe(was);
 });

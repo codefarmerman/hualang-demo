@@ -168,7 +168,7 @@ test.describe('填错以后能改', () => {
 test.describe('改价', () => {
   test('车都定完价，厂长首页还能进改价；要写原因，原价和原因留在单据上', async ({ page }) => {
     await open(page);
-    await price(page, 18.5);
+    await h.priceAll(page, 18.5);
     await as(page, 'boss');
     await job(page, '改价');
     await tap(page, `[data-do="reprice:${h.TODAY}"]`);
@@ -179,8 +179,8 @@ test.describe('改价', () => {
     await tap(page, '#sheet .btn.go');
     const v = await led(page, F => self.yard.voucher(F.docs().find(d => d.o.no === '0013124')));
     expect(v).toContain('原 18.50，行情变动');
-    // 当天的车一起变；定过价的昨天不动
-    expect(await led(page, (F, a, Y) => [0, 1].map(n => [...new Set(F.tickets(Y.shift(Y.today(), -n)).map(t => t.price))]))).toEqual([[20], [18]]);
+    // 当天的车一起变；定过价的前天不动
+    expect(await led(page, (F, a, Y) => [0, 2].map(n => [...new Set(F.tickets(Y.shift(Y.today(), -n)).map(t => t.price))]))).toEqual([[20], [18]]);
     expect(await led(page, F => F.s().log[0].k)).toBe('改价');
   });
   test('截单后发现价错：当天的车都撤出批次，厂长才能改价，再进下一批', async ({ page }) => {
