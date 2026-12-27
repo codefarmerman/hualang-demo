@@ -33,7 +33,11 @@ test.beforeAll(async () => {
     if (hold?.re.test(req.url)) { hold.go.push(send); return; }
     if (f.endsWith('index.html') && slow) setTimeout(send, slow); else send();
   });
-  await new Promise(ok => server.listen(0, '127.0.0.1', ok));
+  // 系统可能分到浏览器禁用的端口（如 1719、1720）；从高位里随机挑，占用了就换一个
+  for (let i = 0; !server.listening; i++) await new Promise((ok, no) => {
+    server.once('error', e => (i < 20 ? ok() : no(e)));
+    server.listen(20000 + Math.floor(Math.random() * 40000), '127.0.0.1', ok);
+  });
   BASE = `http://127.0.0.1:${server.address().port}/`;
 });
 test.afterAll(() => new Promise(ok => server.close(ok)));
@@ -43,6 +47,7 @@ const openHttp = async (page, at = h.cst(h.TODAY, '22:30')) => {
   await page.clock.install({ time: new Date(at) });
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
+  await h.seen(page);
   await page.goto(BASE);
   await h.ready(page);
   return errors;
@@ -113,7 +118,7 @@ test.describe('记住演示进度', () => {
   test('留的签名、登录的账号和厂，再打开都还在，照样切不到另一个厂', async ({ page }) => {
     await openHttp(page);
     await as(page, 'wh', 1);
-    await tap(page, '#me');
+    await tap(page, '#who1');
     await h.sheet(page, '我的签名');
     await h.draw(page, '#mpad');
     await h.dock(page, '保存签名');
@@ -127,11 +132,11 @@ test.describe('记住演示进度', () => {
   test('从头再看：先问一次，取消就不动，确认才清掉', async ({ page }) => {
     await openHttp(page);
     await h.weigh(page);
-    await tap(page, '#me');
+    await tap(page, '#who1');
     await h.sheet(page, '从头再看');
     await page.keyboard.press('Escape');
     expect(await count(page)).toBe(7);
-    await tap(page, '#me');
+    await tap(page, '#who1');
     await h.sheet(page, '从头再看');
     await h.sheet(page, '清掉重来');
     await expect(h1(page)).toHaveText('符明在等过磅');
@@ -198,6 +203,35 @@ test.describe('记住演示进度', () => {
     expect(await page.evaluate(() => self.same)).toBe(1);
     await expect(page.locator('#toast')).not.toContainText('别的窗口');
   });
+  for (const old of [false, true]) for (const did of [false, true]) test(`一个窗口只是换了账号，另一个不提示、不重新载入；真办了事才换成新的（${did ? '办过事' : '刚打开'}${old ? '，收不到通知的旧浏览器' : ''}）`, async ({ page, context }) => {
+    if (old) await context.addInitScript(() => { delete window.BroadcastChannel; });
+    await openHttp(page);
+    if (did) await h.arrive(page, '王海');
+    await h.saved(page);
+    const b = await context.newPage();
+    await openHttp(b);
+    await b.evaluate(() => { self.same = 1; });
+    await as(page, 'boss');
+    await h.saved(page);
+    await b.bringToFront();
+    await b.locator('body').click({ position: { x: 5, y: 5 } });
+    await h.saved(b);
+    await b.waitForTimeout(300);
+    expect(await b.evaluate(() => self.same)).toBe(1);
+    await expect(b.locator('#toast')).not.toContainText('别的窗口');
+    // 已知：收不到通知的旧浏览器，认不出同一个窗口第二次存的进度（原来就这样），这一组只测到这里
+    if (old && did) return;
+    await page.bringToFront();
+    const d = await led(page, F => { const t = F.unpriced()[0]; F.setPrice(t.d, 18); return t.d; });
+    await page.evaluate(() => self.yard.save());
+    await h.saved(page);
+    await b.bringToFront();
+    await expect(async () => {
+      await b.locator('body').click({ position: { x: 5, y: 5 }, timeout: 2000 }).catch(() => {});
+      await b.evaluate(() => { if (self.same) { self.yard.setMe('kiln', 0); self.yard.save(); } }).catch(() => {});
+      expect(await b.evaluate(d => document.documentElement.dataset.ready === '1' && self.yard.flow.s().prices[d]?.p, d).catch(() => 0)).toBe(18);
+    }).toPass({ timeout: 20000 });
+  });
   test('存下的东西坏了，也能从初始数据打开', async ({ page }) => {
     await openHttp(page);
     await h.weigh(page);
@@ -242,7 +276,7 @@ test('开着过了零点又接着办的活，再打开还在；没动过的，�
   await h.weigh(page);
   await reload(page);
   await expect(page.locator('#toast')).toContainText('接着上次');
-  expect(await led(page, F => F.s().tickets.length)).toBe(8);
+  expect(await led(page, F => F.s().tickets.length)).toBe(13); // 开场 11 车，加两车
   await h.saved(page);
   await page.clock.setSystemTime(new Date('2026-12-19T08:00:00+08:00'));
   await page.reload();

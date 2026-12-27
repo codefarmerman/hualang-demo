@@ -11,7 +11,7 @@ test.describe('重量和金额', () => {
       await h.open(page);
       await h.weigh(page, { gross: 1700, tare: 1200, ded });
       expect((await last(page)).jin).toBe(980);
-      await h.price(page, '符明', '18.5');
+      await h.price(page, '18.5');
       const t = await last(page);
       expect(t.amt).toBe(18130);
       const v = await led(page, F => self.yard.voucher(F.docs().find(d => d.k === 'qg' && d.o.no === '0013127')));
@@ -24,7 +24,7 @@ test.describe('重量和金额', () => {
       await h.open(page);
       await h.arrive(page, name);
       await h.weigh(page, { gross, tare, ded: { mode: 'pct', v } });
-      await h.price(page, name, '18.6');
+      await h.price(page, '18.6');
       const t = await last(page);
       expect([t.jin, t.amt]).toEqual([jin, amt]);
       expect(Math.round(t.jin * 18.6 * 100) / 100).toBe(amt);
@@ -50,7 +50,7 @@ test.describe('重量和金额', () => {
     await tap(page, '.see[data-slip="0013127"]');
     await expect(h.main(page)).toContainText('地磅读取');
     await h.as(page, 'boss');
-    const v = await led(page, F => { F.setPrice('0013128', 18); F.setPrice('0013127', 18); return ['0013127', '0013128'].map(no => self.yard.voucher(F.docs().find(d => d.k === 'qg' && d.o.no === no))); });
+    const v = await led(page, F => { F.setPrice(self.yard.today(), 18); return ['0013127', '0013128'].map(no => self.yard.voucher(F.docs().find(d => d.k === 'qg' && d.o.no === no))); });
     expect(v[0]).toContain('地磅读取');
     expect(v[1]).toContain('手工录入');
   });
@@ -67,12 +67,13 @@ test.describe('重量和金额', () => {
   for (const [g, t] of [['500', '500'], ['400', '500'], ['0', '500'], ['abc', '500'], ['500', 'abc'], ['-5', '1']]) {
     test(`毛重 ${g}、皮重 ${t} 不能提交`, async ({ page }) => {
       await h.open(page);
+      const n = await led(page, F => F.tickets().length);
       await h.weigh(page, { gross: g, tare: t, stop: 'form' });
       // 皮重不是数时，按钮退回“读皮重”；其余写明还差什么
       await expect(go(page)).not.toContainText('签字');
       await page.evaluate(() => self.yard.DO.submit());
       expect(await page.evaluate(() => self.yard.app.dataset.view)).toBe('settle');
-      expect(await led(page, F => F.tickets().length)).toBe(6);
+      expect(await led(page, F => F.tickets().length)).toBe(n);
     });
   }
 });
@@ -168,7 +169,7 @@ test.describe('卖货人签字', () => {
     await h.dot(page);
     await dock(page);
     await expect(page.locator('#here')).toContainText('点一下不算');
-    expect(await led(page, F => F.tickets().length)).toBe(6);
+    expect(await led(page, F => F.tickets(self.yard.today()).length)).toBe(6);
     await h.sign(page);
     expect((await last(page)).sig.img).toMatch(/^data:image\/png/);
     await expect(page.locator('#cnt')).toHaveText('7');
@@ -184,7 +185,7 @@ test.describe('卖货人签字', () => {
     await dock(page, '确认手印');
     await expect(page.locator('#stamp')).toContainText('未手写签名');
     await dock(page, '回首页');
-    const v = await led(page, F => { F.setPrice('0013127', 18); return self.yard.voucher(F.docs().find(d => d.o.no === '0013127')); });
+    const v = await led(page, F => { F.setPrice(self.yard.today(), 18); return self.yard.voucher(F.docs().find(d => d.o.no === '0013127')); });
     expect(v).toContain('没有手写签名');
   });
   test('签一半回首页，车显示待签字，回来还能接着签；提交过的重量不变', async ({ page }) => {

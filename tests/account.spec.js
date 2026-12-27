@@ -13,7 +13,6 @@ test('打开就是一厂地磅员；名单上七个岗位加全部岗位，谁�
   await expect(page.locator('header')).toContainText('林小东');
   await expect(page.locator('header')).toContainText('一厂地磅');
   await tap(page, '#me');
-  await h.sheet(page, '换账号');
   await expect(page.locator('[data-man]')).toHaveCount(8);
   await expect(page.locator('[data-man="scale"]')).toContainText('现在登录');
   await tap(page, '#back');
@@ -45,10 +44,9 @@ test('每个账号只进得了自己的页面，别的页面会退回自己的�
   }
 });
 
-test('换账号页里翻到二厂，点到空白处不会跳回一厂', async ({ page }) => {
+test('换岗位页里翻到二厂，点到空白处不会跳回一厂', async ({ page }) => {
   await h.open(page);
   await tap(page, '#me');
-  await h.sheet(page, '换账号');
   await tap(page, '#ents [data-ent="1"]');
   await expect(page.locator('#ents [data-ent="1"]')).toBeFocused();
   await page.locator('#staff').evaluate(e => e.click());
@@ -58,10 +56,12 @@ test('换账号页里翻到二厂，点到空白处不会跳回一厂', async ({
 test('厂长看得到所有岗位，但别人的事一件都办不了', async ({ page }) => {
   await h.open(page);
   await as(page, 'boss');
-  await expect(main(page).locator('[data-do^="look:"]')).toHaveCount(6);
+  // 全流程进度带 5 段，下面“看各岗位”6 行
+  await expect(main(page).locator('.band [data-do^="look:"]')).toHaveCount(5);
+  await expect(main(page).locator('.grp [data-do^="look:"]')).toHaveCount(6);
   const was = await h.book(page);
   for (const p of ['prod', 'store', 'sale', 'cash', 'docs', 'yardlog']) {
-    await tap(page, `[data-do="look:${p}"]`);
+    await tap(page, `.grp [data-do="look:${p}"]`);
     // 打印附件厂长也能办，其余都只能看
     if (p === 'docs') { await tap(page, '#back'); continue; }
     await expect(h.sub(page)).toContainText('只看，不替别人办');
@@ -74,7 +74,7 @@ test('厂长看得到所有岗位，但别人的事一件都办不了', async ({
     await h.dock(page, '返回');
   }
   // 收工检查也只能看
-  await tap(page, '[data-do="look:yardlog"]');
+  await tap(page, '.grp [data-do="look:yardlog"]');
   await tap(page, main(page).locator('[data-a="closing"]'));
   await expect(h1(page)).toHaveText('还有 2 件事');
   await expect(page.locator('#day .job[disabled]')).toHaveCount(1);
@@ -117,6 +117,7 @@ test('会计能看出纳和销售，但点不动', async ({ page }) => {
 test('价格只给用得着的岗位看：地磅员、班长、仓管哪一页都没有钱', async ({ page }) => {
   await h.open(page);
   const money = /¥|\d元|元每斤|单价 \d/;
+  await h.priceAll(page); // 定过价才看得出有没有遮住
   expect(await page.locator('#app').innerText()).not.toMatch(money);
   await tap(page, '.see[data-slip="0013121"]');
   await expect(main(page)).toContainText('本账号不显示');
@@ -158,9 +159,8 @@ test('一个账号只管自己的厂；厂长和全部岗位可以切，切了�
     await page.evaluate(() => self.yard.toEnt(1));
     expect(await page.evaluate(() => self.yard.me().ent)).toBe(0);
   }
-  // 在换账号里翻到二厂、没选人就回去，还是一厂
+  // 在换岗位里翻到二厂、没选人就回去，还是一厂
   await tap(page, '#me');
-  await h.sheet(page, '换账号');
   await tap(page, '#ents [data-ent="1"]');
   await tap(page, '#back');
   await expect(page.locator('header')).toContainText('一厂会计');
@@ -177,7 +177,7 @@ test('一个账号只管自己的厂；厂长和全部岗位可以切，切了�
 });
 
 test.describe('我的签名', () => {
-  const mine = async page => { await tap(page, '#me'); await h.sheet(page, '我的签名'); };
+  const mine = async page => { await tap(page, '#who1'); await h.sheet(page, '我的签名'); };
   test('空白和点一下不能保存；保存后新办的单带上这个签名', async ({ page }) => {
     await h.open(page);
     await as(page, 'kiln');
@@ -229,7 +229,7 @@ test.describe('我的签名', () => {
     await expect(h1(page)).toHaveText('符明在等过磅');
     for (const k of ['cash', 'acct', 'all']) {
       await as(page, k);
-      await tap(page, '#me');
+      await tap(page, '#who1');
       await expect(page.locator('#sheet')).not.toContainText('我的签名');
       await page.keyboard.press('Escape');
     }

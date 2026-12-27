@@ -12,20 +12,20 @@ PAGE.prod={role:'kiln',scene:'hall',view:()=>{const L=F.s().lines,w=F.waiting(),
  dock:bk?[['go',`@redry:${bk.id}`,`核对${bk.line}号线出料重量`]]:due.length?[...(w.length&&can?[['alt',`@pick:${w[0].no}`,'安排进线']]:[]),['go',`@dry:${due[0].k}`,`${due[0].k}号线出料称重`]]:w.length&&can?[['go',`@pick:${w[0].no}`,`安排${w[0].name}这车`]]:ld?[['go',`@line:${ld.k}`,`${ld.k}号线开始生产`]]:[]}}};
 ACT.pick=no=>{const t=F.waiting().find(t=>t.no===no);if(!t)return;if(!F.s().lines.some(l=>l.st!=='run'))return later('没有能进料的线','八条线都在生产，等哪条线出了料再进。');
  ask(`${t.name}这车进哪条线`,`${f1(t.jin)} 斤，按过磅的结算重量。一车只进一条线，不拆。`,`<div class="pick8">${F.s().lines.map(l=>`<button type="button" data-do="feed:${no},${l.k}"${l.st==='run'?' disabled':''}><b>${l.k}</b><span>${l.st==='load'?`已进 ${l.src.length} 车`:SAY[F.stat(l)]}</span></button>`).join('')}</div>`,[['alt','close','先不选']])};
-ACT.feed=a=>{const [no,k]=a.split(',');close();if(F.feed(no,+k)){buzz();refresh()}};
+ACT.feed=a=>{const [no,k]=a.split(','),t=F.waiting().find(t=>t.no===no);close();if(F.feed(no,+k)){buzz();refresh();Y.toast(`${t.name}这车已进 ${k}号线。开始生产前可以退回。`)}};
 // 几车一起进：先勾车，再选线
 PAGE.many={role:'kiln',scene:'hall',view:d=>{const w=F.waiting();d.off??=[];const on=w.filter(t=>!d.off.includes(t.no));return{h:'几车一起进',sub:on.length?`勾了 ${on.length} 车，${f1(F.sum(on,t=>t.jin))} 斤`:'先勾要进的车',html:`<ul class="ticks">${w.map(t=>`<li><label><input type="checkbox" data-many="${t.no}"${d.off.includes(t.no)?'':' checked'}><span><b>${t.name}</b><i>${f1(t.jin)} 斤，${t.time}过磅</i></span></label></li>`).join('')||'<li class="none">没有等进线的车了</li>'}</ul><p class="fine">每一车还是整车进，只是一次选好。</p>`,dock:[['go'+(on.length?'':' todo'),'@manyPick',on.length?`给 ${on.length} 车选线`:'还没勾车']]}}};
 ui.box.addEventListener('change',e=>{const no=e.target.dataset.many;if(!no)return;const d=ui.D();d.off=e.target.checked?d.off.filter(x=>x!==no):[...d.off,no];refresh();$(`[data-many="${no}"]`)?.focus({preventScroll:true})});
 const manyOn=()=>F.waiting().filter(t=>!ui.D().off.includes(t.no));
 ACT.manyPick=()=>{const w=manyOn();if(!w.length)return;ask(`${w.length} 车进哪条线`,`一共 ${f1(F.sum(w,t=>t.jin))} 斤。`,`<div class="pick8">${F.s().lines.map(l=>`<button type="button" data-do="feedMany:${l.k}"${l.st==='run'?' disabled':''}><b>${l.k}</b><span>${l.st==='load'?`已进 ${l.src.length} 车`:SAY[F.stat(l)]}</span></button>`).join('')}</div>`,[['alt','close','先不选']])};
-ACT.feedMany=k=>{const w=manyOn();close();for(const t of w)F.feed(t.no,+k);buzz();go('prod')};
+ACT.feedMany=k=>{const w=manyOn();close();for(const t of w)F.feed(t.no,+k);buzz();go('prod');Y.toast(`${w.length} 车已进 ${k}号线。开始生产前可以退回。`)};
 ACT.line=k=>{const l=F.line(+k),st=F.stat(l),look=ui.viewer(),w=look?[]:F.waiting();if(st==='idle')return w.length?ask(`${k}号线空着`,'选一车进这条线。',`<div class="opts">${w.map(t=>`<button type="button" data-do="feed:${t.no},${k}">${t.name}，${f1(t.jin)} 斤</button>`).join('')}</div>`,[['alt','close','先不进']]):later(`${k}号线空着`,F.waiting().length?'等班长安排进线。':'现在没有等进线的车。');
  const src=`<ul class="srcs">${l.src.map(s=>`<li><span>${s.name}</span><b>${f1(s.jin)} 斤</b>${st==='load'&&!look?`<button type="button" class="lnk" data-do="unfeed:${s.no},${k}" aria-label="退回${s.name}这车">退回</button>`:''}</li>`).join('')}</ul>`;
  if(look)return ask(`${k}号线，${f1(F.lineIn(l))} 斤`,st==='load'?'进料中，还没开始生产。':`${F.when(l.ts)} 开始，${st==='due'?'可以出料了':`${F.when(l.ts+F.RUN)} 出料`}。`,src,[['go','close','知道了']]);
  if(st==='load')return ask(`${k}号线，${f1(F.lineIn(l))} 斤`,'开始生产以后就不能再进料，也不能退回。',src,[['alt','close','接着进料'],['go',`@start:${k}`,'开始生产']]);
  ask(`${k}号线，${f1(F.lineIn(l))} 斤`,`${F.when(l.ts)} 开始，${st==='due'?'已经够 3 天半了':`${F.when(l.ts+F.RUN)} 出料`}。`,src,[['alt','close','知道了'],[st==='due'?'go':'alt',`@dry:${k}`,st==='due'?'出料称重':'提前出料']])};
 ACT.unfeed=a=>{const [no,k]=a.split(',');F.unfeed(no,+k);close();refresh()};
-ACT.start=k=>{F.start(+k);close();buzz();refresh()};
+ACT.start=k=>{F.start(+k);close();buzz();refresh();const l=F.line(+k);Y.toast(`${k}号线已开始生产，${F.when(l.ts+F.RUN)} 出料。`)};
 ACT.dry=k=>go('dry',{k:+k,w:''});
 // 更正：送过去还没签收的那批，重新填一个重量
 ACT.redry=id=>{const x=dryOf(id);x&&x.st!=='in'&&go('dry',{k:x.line,id,w:'',back:['prod']})};
@@ -56,14 +56,14 @@ ACT.rejOk=()=>{if(!F.reject(ui.D().id,'复磅数量不符'))return;close();buzz(
 const drafts=()=>F.s().drafts,orderOf=id=>F.s().orders.find(o=>o.id===id),WHY=['已复磅，装车重量属实','客户临时加货','客户临时减货'];
 ACT.load=id=>{const o=orderOf(id);if(!o)return;const was=drafts()[id]||{id,step:0,empty:'',full:'',no:'',driver:'张师傅',plate:'湘A·示例66',why:'',photo:''},want=F.soJin(o);
  // 录到一半再回来：磅单号被别的车用掉了就换下一个；销售改过重量，差异原因要重新选
- const used=!was.no||F.s().ships.some(s=>s.no===+was.no);F.up({drafts:{...drafts(),[id]:{...was,want,no:used?String(F.s().out):was.no,why:was.want===want?was.why:''}}});go('load',drafts()[id])};
+ const used=!was.no||F.s().ships.some(s=>s.no===+was.no);F.up({drafts:{...drafts(),[id]:{...was,want,no:used?String(F.s().out):was.no,why:was.want===want?was.why:''}}});return go('load',drafts()[id])};
 const plan=d=>{const o=orderOf(d.id),want=F.soJin(o),a=num(d.empty),b=num(d.full),net=F.d1((b-a)*2),ok=a>0&&net>0,fine=Y.one(d.empty)&&Y.one(d.full),diff=ok?net/want-1:0,big=ok&&Math.abs(net-want)>want*F.TOL+1e-6,n7=Y.no(d.no),no=/^\d{1,7}$/.test(n7)&&+n7>0;
  const err=!ok?['w','还差重量']:!fine?['w','重量只取一位小数']:net>F.stock()+.05?['w','库存不够装']:net>F.canSell(d.id)+.05?['w','装多了']:big&&!d.why?['why','还差原因']:!no?['no','还差磅单号']:F.s().ships.some(s=>s.no===+n7)?['no','磅单号用过了']:!d.photo?['photo','还差磅单照片']:!d.driver.trim()?['driver','还差司机']:!d.plate.trim()?['plate','还差车牌']:null;return{o,want,net,ok,diff,big,err}};
 const truck=()=>({s:{name:''},k:{...self.yardCars.KIND.truck,img:'sacks'}});
 PAGE.load={role:'wh',scene:'yard',before:async d=>{await Y.fade(true);Y.mount(truck(),d.step>1);T.s=d.step?6.75:-2.5;T.c=1;T.dip=0;Y.paint();show(d.step>1?num(d.full)||0:d.step?num(d.empty)||0:0);await Promise.race([Y.ready(),new Promise(r=>setTimeout(r,1200))]);Y.fade(false)},
  view:d=>{const o=orderOf(d.id);return{h:['先称空车','装好再称','装车过磅'][d.step],sub:o.cust,html:`<div class="ln" data-w="w"><label for="f-empty">空车<small>${d.step?'地磅读取':'还没上磅'}</small></label><div class="num"><input id="f-empty" data-f="empty" inputmode="decimal" maxlength="8" autocomplete="off" value="${ui.safe(d.empty)}" placeholder="等空车"><small>公斤</small></div></div>${field('full','重车',d.step>1?'地磅读取':'装好以后再称','公斤','等装车',8)}
  <div class="ln"><p class="k">装车实重<small id="sd"></small></p><p class="v" id="sn"></p></div><p class="hint" id="sh"></p><div id="wy" class="opts" data-w="why" role="group" aria-label="差异原因" hidden>${WHY.map(w=>`<button type="button" data-do="why:${w}" aria-pressed="${d.why===w}">${w}</button>`).join('')}</div>
- <div class="blk">${word('no','磅单号',7)}${pic('出库磅单')}${word('driver','司机')}${word('plate','车牌',12)}</div>${grp('销售单，等级由销售填',o.items.map(i=>line(i.g,F.catOf(i.g)===i.g?'':F.catOf(i.g),f1(i.jin),'斤')).join(''))}`,dock:[['go','@weighOut','']]}},
+ <div class="blk">${word('no','磅单号',7,'numeric')}${pic('出库磅单')}${word('driver','司机')}${word('plate','车牌',12)}</div>${grp('销售单，等级由销售填',o.items.map(i=>line(i.g,F.catOf(i.g)===i.g?'':F.catOf(i.g),f1(i.jin),'斤')).join(''))}`,dock:[['go','@weighOut','']]}},
  photo:d=>shot('出库磅单',[['磅单号',Y.no(d.no).padStart(7,'0')],['空车',`${d.empty||'—'} 公斤`],['重车',`${d.full||'—'} 公斤`]]),
  after:d=>PAGE.load.live(d),live:(d,k)=>{if(k==='full'||k==='empty'){d.why='';ui.box.querySelectorAll('#wy button').forEach(b=>b.setAttribute('aria-pressed','false'))}const p=plan(d);if(k&&d.step<2&&p.ok)d.step=2;$('#sd').textContent=`销售单 ${f1(p.want)} 斤${!p.ok?'':Math.abs(p.diff)<5e-4?'，正好':`，${p.diff>0?'多':'少'} ${pct(Math.abs(p.diff))}`}`;$('#sn').innerHTML=p.ok?`<b>${f1(p.net)}</b> 斤`:'两次都称了再算';$('#sn').classList.toggle('flag',p.big);
   $('#sh').textContent=!p.ok?'':p.err?.[1]==='库存不够装'?`库存只有 ${f1(F.stock())} 斤，请复磅。`:p.err?.[1]==='装多了'?`最多能装 ${f1(F.canSell(d.id))} 斤，其余的别的销售单已经订了。`:p.big?`比销售单${p.diff>0?'多':'少'} ${pct(Math.abs(p.diff))}，超过 2%（演示暂定）。先复磅，重量没错再选原因。`:'';$('#wy').hidden=!p.big;

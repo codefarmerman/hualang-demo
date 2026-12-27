@@ -14,15 +14,17 @@ test('过磅一提交，生产就看得到、能进线；没签字的不能定�
   await as(page, 'boss');
   await dock(page, '去定价');
   await expect(main(page)).toContainText('1 辆车还没签过磅确认');
-  await expect(page.getByLabel('符明的单价')).toHaveCount(0);
-  expect(await led(page, F => F.setPrice('0013127', 18))).toBe(false);
+  await expect(main(page).locator('.cp', { hasText: '0013127' })).toHaveCount(0);
+  // 先把今天的价定了，没签字的车也不带价
+  expect(await led(page, (F, d) => [F.setPrice(d, 18), F.received().find(t => t.no === '0013127').price], h.TODAY)).toEqual([true, 0]);
   await as(page, 'kiln');
   await job(page, '符明');
   await tap(page, page.locator('#sheet [data-do^="feed:"], #post [data-do^="feed:"]').locator('visible=true').and(page.locator(':enabled')).first());
   expect(await led(page, F => F.s().tickets.find(t => t.no === '0013127').line)).toBeGreaterThan(0);
   await as(page, 'scale');
   await h.sign(page).catch(async () => { await tap(page, '#dock .btn.go'); await h.sign(page); });
-  expect(await led(page, F => F.unpriced().map(t => t.no))).toEqual(['0013126', '0013127']);
+  // 签完字，自动按当天的价
+  expect(await led(page, F => [F.unpriced().length, F.tickets()[0].no, F.tickets()[0].price])).toEqual([0, '0013127', 18]);
 });
 
 for (const [where, go, back] of [['满车读数时', async p => { await tap(p, '#dock [data-a="weigh"]'); }, '1,630.0 公斤'], ['卸货时', async p => { await h.toForm(p); }, '符明在卸货']]) {
@@ -69,15 +71,13 @@ test('扣杂换单位要重新填；结算数取到 0.1 斤，刚好半分的往
   await expect(page.locator('#dock .btn.go')).toContainText('扣杂数');
 });
 
-test('没有上一车可照时不给假参考价，也不拿它比三成', async ({ page }) => {
+test('前面没有定过价时不给假参考价，也不拿它比三成', async ({ page }) => {
   await h.open(page);
-  await led(page, F => F.up({ tickets: F.s().tickets.map(t => t.no === '0013126' ? { ...t, type: 'B' } : t.type === 'B' ? { ...t, price: 0, ps: null } : t) }));
-  expect(await led(page, F => F.lastPrice('B'))).toBe(0);
   await as(page, 'boss');
-  await dock(page, '去定价');
-  await expect(main(page).locator('[data-do="same:0013126"]')).toHaveCount(0);
-  await page.getByLabel('林春的单价').fill('40');
-  await expect(page.locator('[data-h="0013126"]')).toHaveText('');
+  await page.evaluate(() => { self.yard.history.days = () => []; return self.yard.post('price', { p: {} }); });
+  await expect(main(page).locator('[data-do^="same:"]')).toHaveCount(0);
+  await page.getByLabel('今天的收购价').fill('40');
+  await expect(main(page).locator('.dp .hint')).toHaveText('');
 });
 
 test('收发存按零点结存往下算：实物被动过就报对不平', async ({ page }) => {
@@ -104,19 +104,20 @@ test('等得久的排前面：定价、进线、签收、付款都先办早来�
   await expect(page.locator('#dock .btn.go')).toHaveText(`付给${first}`);
 });
 
-test('定价页看得到依据；点进单子再回来，填到一半的价还在', async ({ page }) => {
+test('定价页列出当天每一车；点进单子再回来，填到一半的价还在', async ({ page }) => {
   await h.open(page);
   await h.weigh(page, { ded: { mode: 'pct', v: 3 } });
   await as(page, 'boss');
   await dock(page, '去定价');
-  const b = main(page).locator('.basis', { hasText: '0013127' });
-  await expect(b).toContainText('扣杂 3%');
-  await expect(b.locator('img')).toHaveCount(2);
-  await page.getByLabel('林春的单价').fill('18.7');
+  await expect(main(page).locator('.cp')).toHaveCount(7);
+  const b = main(page).locator('.cp', { hasText: '0013127' });
+  await expect(b).toContainText('扣杂');
+  await expect(b.locator('img')).toHaveCount(1);
+  await page.getByLabel('今天的收购价').fill('18.7');
   await tap(page, b);
   await expect(h1(page)).toHaveText('符明这车');
   await tap(page, '#back');
-  await expect(page.getByLabel('林春的单价')).toHaveValue('18.7');
+  await expect(page.getByLabel('今天的收购价')).toHaveValue('18.7');
   await expect(main(page)).toContainText('郑文海');
 });
 
@@ -157,9 +158,10 @@ test('仓管翻看出库单和入库单，单据上没有价格', async ({ page 
 
 test('还有付不了的货款时，不说今天的款付完了', async ({ page }) => {
   await h.open(page);
-  await led(page, F => { F.cutOff(); for (const b of F.s().pays.filter(b => b.st === 'open')) F.pay(b.id, b.amt, 'sample'); F.setPrice('0013126', 18); F.cutOff(); for (const b of F.s().pays.filter(b => b.st === 'open')) F.pay(b.id, b.amt, 'sample'); });
+  await led(page, F => { F.cutOff(); for (const b of F.s().pays.filter(b => b.st === 'open')) F.pay(b.id, b.amt, 'sample'); F.setPrice(self.yard.today(), 18); F.cutOff(); for (const b of F.s().pays.filter(b => b.st === 'open')) F.pay(b.id, b.amt, 'sample'); });
   await as(page, 'cash');
-  await expect(h1(page)).toHaveText('1 车付不了');
+  expect(await led(page, F => F.unpriced().length)).toBe(0);
+  await expect(h1(page)).toHaveText('2 车付不了'); // 吉文昨天、今天各一车
 });
 
 test('过了零点前面没收工：各岗位首页都提示，只有地磅和出纳能去收；前几天的能翻看', async ({ page }) => {
@@ -177,10 +179,11 @@ test('过了零点前面没收工：各岗位首页都提示，只有地磅和�
 
 test('收工检查里不拦收工的事，自己看得到的可以直接去办', async ({ page }) => {
   await h.open(page);
+  await h.priceAll(page);
   await as(page, 'cash');
   await tap(page, main(page).locator('[data-a="closing"]'));
   await tap(page, page.locator('#day [data-go="cash"]').first());
-  await expect(h1(page)).toHaveText('2 人等截单');
+  await expect(h1(page)).toHaveText('4 人等截单');
   await as(page, 'scale');
   await tap(page, '#end');
   await expect(page.locator('#day [data-go]')).toHaveCount(0);
@@ -227,7 +230,7 @@ test('刚点用这个读数、车还在开走就离场：首页回到没有车�
 
 const closeDay = async page => {
   await h.weigh(page);
-  await led(page, F => { for (const t of F.unpriced()) F.setPrice(t.no, 18); });
+  await h.priceAll(page);
   await tap(page, '#end');
   await dock(page, '收工');
   await dock(page, '回首页');
@@ -253,7 +256,10 @@ test('收工以后又来一车、没成交走了，点错了照样能撤销', as
 
 test('同一个人跨天的车，截单前就说准会生成几笔', async ({ page }) => {
   await h.open(page);
-  const n = await led(page, (F, a, Y) => { const t = F.s().tickets.find(t => t.name === '陈建'); F.up({ tickets: [...F.s().tickets, { ...t, no: '0013099', id: 'S1-QG-20261201-009', d: Y.shift(Y.today(), -1), at: t.at - 864e5 }] }); return F.s().pays.length; });
+  // 昨天的车还没截单，今天的也定了价：陈建、符明各有两天的车
+  await h.priceAll(page);
+  expect(await led(page, F => new Set(F.uncut().filter(t => t.name === '陈建').map(t => t.d)).size)).toBe(2);
+  const n = await led(page, F => F.s().pays.length);
   await as(page, 'cash');
   await dock(page, '截单');
   const say = Number((await page.locator('#sheet').innerText()).match(/生成 (\d+) 笔/)[1]);
@@ -270,7 +276,8 @@ test('磅上有车时，演示路线不会跳去给别的车签字', async ({ pa
   await tap(page, '#dock [data-a="weigh"]');
   await page.evaluate(() => { const Y = self.yard; Y.DO.route(); });
   await tap(page, page.locator('#sheet button', { hasText: '卖货人签字离场' }));
-  await expect(page.locator('#sheet')).toContainText('先把林春这车称完');
+  await expect(page.locator('#toast.on')).toContainText('先把林春这车称完');
+  await expect(page.locator('#sheet.on')).toHaveCount(0);
   expect(await page.evaluate(() => self.yard.onsite().filter(c => c.st === 'read').length)).toBe(1);
 });
 
@@ -281,7 +288,7 @@ test('收购单价都在每斤 10～40 元，报表里以前的日子也一样�
     await as(page, 'boss', e);
     const r = await led(page, (F, a, Y) => {
       const xs = Y.history.days(), t = Y.history.total(xs), s = F.s(), sold = [...s.orders, ...s.ships].flatMap(o => o.items.map(i => i.p));
-      return { mn: t.mn, mx: t.mx, now: s.tickets.filter(t => t.price).map(t => t.price), cost: 18.5 / 0.22, low: F.sum([...s.orders, ...s.ships], o => F.soAmt(o)) / F.sum([...s.orders, ...s.ships], o => F.soJin(o)), sold };
+      return { mn: t.mn, mx: t.mx, now: Object.values(s.prices).map(q => q.p), cost: 18.5 / 0.22, low: F.sum([...s.orders, ...s.ships], o => F.soAmt(o)) / F.sum([...s.orders, ...s.ships], o => F.soJin(o)), sold };
     });
     expect(r.mn).toBeGreaterThanOrEqual(10);
     expect(r.mx).toBeLessThanOrEqual(40);
@@ -289,7 +296,7 @@ test('收购单价都在每斤 10～40 元，报表里以前的日子也一样�
     for (const p of r.sold) { expect(p).toBeGreaterThanOrEqual(80); expect(p).toBeLessThanOrEqual(200); }
     expect(r.low).toBeGreaterThan(r.cost);
   }
-  expect(await led(page, F => F.s().pays.every(b => b.amt === F.cents(F.sum(b.nos, n => F.amt(F.s().tickets.find(t => t.no === n))))))).toBe(true);
+  expect(await led(page, F => F.s().pays.every(b => b.amt === F.cents(F.sum(b.nos, n => F.amt(F.tickets().find(t => t.no === n))))))).toBe(true);
 });
 
 test('年报金额上了千万，320 像素宽的对比表也不撑出边', async ({ page }) => {

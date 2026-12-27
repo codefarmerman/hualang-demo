@@ -21,9 +21,11 @@ const sn=id=>{const [,,d,n]=id.split('-');return d===today().replace(/-/g,'')?n:
 const log=(k,id,x)=>up({log:[{at:Date.now(),k,id,x},...S().log]});
 const sign=k=>({...Y.sigOf(k),k,t:Date.now()});
 // 过磅单：提交就进账，生产马上能看到（received）；签过过磅确认的才能定价、付款、出结算单（tickets）。新的在前
-const received=d=>S().tickets.filter(t=>!d||t.d===d).sort((a,b)=>b.at-a.at||b.no-a.no).map(t=>({...t,time:ago(t.at),fs:t.jx?.by})),tickets=d=>received(d).filter(t=>t.sig);
-// 上一车的单价：同一类卖货人里，按过磅先后最后一辆定了价的；改价时不拿自己跟自己比。还没有就是 0
-const lastPrice=(type,skip)=>received().find(t=>t.price&&t.type===type&&t.no!==skip)?.price||0;
+// 收购价按天定：一天一个价，当天签了字的车都按它算，不按车定。签字以后才改的，单据上带出改前的价
+const priced=t=>{const q=t.sig&&S().prices[t.d];if(!q)return{...t,price:0,ps:null};const pw=q.was.filter(w=>w.at>=t.sig.t);return{...t,price:q.p,ps:q.by,...(pw.length?{pw}:{})}};
+const received=d=>S().tickets.filter(t=>!d||t.d===d).sort((a,b)=>b.at-a.at||b.no-a.no).map(t=>({...priced(t),time:ago(t.at),fs:t.jx?.by})),tickets=d=>received(d).filter(t=>t.sig);
+// 那天的车进了付款批次的，价就不能改了：截了单的要先撤出来，付过的改不了
+const locked=d=>{const b=tickets(d).filter(t=>t.batch),paid=b.filter(t=>S().pays.find(q=>q.id===t.batch)?.st!=='open').length;return{cut:b.length-paid,paid}};
 const amt=t=>cents(t.jin*t.price),waiting=()=>received().filter(t=>!t.line).reverse(),unpriced=()=>tickets().filter(t=>!t.price).reverse(),payOk=n=>{const s=self.yardCars.SELLERS.find(s=>s.name===n);return s.card===s.name};
 const isPaid=t=>S().pays.some(b=>b.id===t.batch&&b.st==='paid'),uncut=()=>tickets().filter(t=>t.price&&!t.batch).reverse();
 // 一车走到哪一步
@@ -54,17 +56,20 @@ const amendable=t=>!!t&&!t.sig&&(!t.line||line(t.line).src.some(x=>x.no===t.no))
 const refix=(t,jin)=>t.d<today()&&(!t.line||isDay(t.jx.at,today()))&&jin?up({flog:[...S().flog,{no:t.no,jin:d1(jin),at:Date.now(),fix:true}]}):0;
 
 // 过磅更正前后哪几项不一样：只写改过的，原来是多少
-const PART=[['no','磅单号',v=>v],['gross','毛重',v=>`${f1(v)} 公斤`],['tare','皮重',v=>`${f1(v)} 公斤`],['pct','扣杂',v=>`${f1(v||0)}%`],['jin','结算重量',v=>`${f1(v)} 斤`]];
-const diff=(a,b)=>PART.filter(([k])=>(a[k]||0)!==(b[k]||0)),wasOf=t=>(t.was||[]).map((w,i)=>({...w,txt:diff(w,t.was[i+1]||t).map(([k,h,f])=>`${h} ${f(w[k])}`).join('，')}));
+const PART=[['no','磅单号',v=>v],['gross','毛重',v=>`${f1(v)} 公斤`],['tare','皮重',v=>`${f1(v)} 公斤`],['pct','扣杂',(v,t)=>t.byJin?`${f1(t.cut)} 斤`:`${f1(v||0)}%`],['jin','结算重量',v=>`${f1(v)} 斤`]];
+// 扣杂比写出来的字：按斤扣的，毛重一改比例跟着变，扣的斤数其实没动
+const diff=(a,b)=>PART.filter(([k,,f])=>k==='pct'?f(a[k],a)!==f(b[k],b):(a[k]||0)!==(b[k]||0)),wasOf=t=>(t.was||[]).map((w,i)=>({...w,txt:diff(w,t.was[i+1]||t).map(([k,h,f])=>`${h} ${f(w[k],w)}`).join('，')}));
 
-Y.flow={parts,wasOf,amendable,voidable,GRADES,catOf,RUN,TOL,cents,d1,f1,f2,hm,when,ago,span,sum,sign,no7,nid,sn,sel,group,s:S,received,tickets,state,amt,waiting,unpriced,payOk,isPaid,uncut,lastPrice,lineIn,isDue,stat,line,stock,booked,soJin,soAmt,canSell,netOf,shipAmt,byGrade,nextNo,slips,voided,gaps,green,dryDay,log,
+// 扣杂是按斤扣的还是按比例扣的：按斤的不写百分比，数小的时候会写成 0%
+Y.dedHow=t=>t.byJin?'按斤扣':`${f1(t.pct)}%`;
+Y.flow={parts,wasOf,amendable,voidable,GRADES,catOf,RUN,TOL,cents,d1,f1,f2,hm,when,ago,span,sum,sign,no7,nid,sn,sel,group,s:S,received,tickets,state,amt,waiting,unpriced,payOk,isPaid,uncut,locked,lineIn,isDue,stat,line,stock,booked,soJin,soAmt,canSell,netOf,shipAmt,byGrade,nextNo,slips,voided,gaps,green,dryDay,log,
  seller:n=>self.yardCars.SELLERS.find(s=>s.name===n),up,
  // 过磅提交就进账；卖货人签字时补上签名
- addTicket:t=>{if(S().tickets.some(x=>x.no===t.no))return false;up({tickets:[...S().tickets,{price:0,batch:'',line:0,jx:null,ps:null,sig:null,...t}]});return true},
- amend:(no,x)=>{const t=S().tickets.find(t=>t.no===no);if(!amendable(t)||(x.no!==no&&S().tickets.some(q=>q.no===x.no)))return false;const was=(({gross,tare,pct,jin,no})=>({gross,tare,pct,jin,no,at:Date.now(),by:{n:sign('scale').n}}))(t);
+ addTicket:t=>{if(S().tickets.some(x=>x.no===t.no))return false;up({tickets:[...S().tickets,{batch:'',line:0,jx:null,sig:null,...t}]});return true},
+ amend:(no,x)=>{const t=S().tickets.find(t=>t.no===no);if(!amendable(t)||(x.no!==no&&S().tickets.some(q=>q.no===x.no)))return false;const was=(({gross,tare,pct,cut,byJin,jin,no})=>({gross,tare,pct,cut,byJin,jin,no,at:Date.now(),by:{n:sign('scale').n}}))(t);
   const ch=diff(t,x);if(!ch.length){putT(no,x);return true}
   refix(t,x.jin-t.jin);up({tickets:S().tickets.map(q=>q.no===no?{...q,...x,was:[...(t.was||[]),was]}:q),lines:S().lines.map(l=>({...l,src:l.src.map(s=>s.no===no?{...s,no:x.no,jin:x.jin}:s)})),flog:S().flog.map(q=>q.no===no?{...q,no:x.no,...(q.fix||q.back?{}:{jin:x.jin})}:q)});
-  log('过磅更正',t.id,`${t.name}，磅单 ${x.no}，${ch.map(([k,h,f])=>`${h} ${f(t[k])}改为 ${f(x[k])}`).join('，')}`);Y.ledger();return true},
+  log('过磅更正',t.id,`${t.name}，磅单 ${x.no}，${ch.map(([k,h,f])=>`${h} ${f(t[k],t)}改为 ${f(x[k],x)}`).join('，')}`);Y.ledger();return true},
  // 作废：磅单号登记作废，不再用；进了线还没开始生产的先退回
  scrap:(no,why)=>{let t=S().tickets.find(t=>t.no===no);if(!voidable(t))return false;if(t.line){Y.flow.unfeed(no,t.line);t=S().tickets.find(t=>t.no===no)}refix(t,-t.jin);
   up({tickets:S().tickets.filter(q=>q.no!==no),voids:[...S().voids,{from:+no,to:+no,d:t.d,why,at:Date.now(),name:t.name}].sort((a,b)=>a.from-b.from)});log('磅单作废',t.id,`${t.name}，磅单 ${no}，${f1(t.jin)} 斤，${why}`);Y.ledger();return true},
@@ -87,11 +92,11 @@ Y.flow={parts,wasOf,amendable,voidable,GRADES,catOf,RUN,TOL,cents,d1,f1,f2,hm,wh
  accept:(n,cut,photo)=>{const s=S().ships.find(s=>s.id===n),fix=s?.st==='ok'&&!s.inv;if(!(s?.st==='way'||fix)||!(cut>=0&&cut<=s.net))return;const all=cut>=s.net;put('ships',{id:n,photo,...(fix&&(all||cut!==s.cut)?{was:[...(s.was||[]),{cut:s.cut,at:Date.now()}]}:{}),...(all?{st:'hold',cut:0,okAt:0}:{st:'ok',cut,okAt:s.okAt||Date.now()})});
   if(!all&&!fix||fix&&(all||cut!==s.cut))log(fix?'验收更正':'到货验收',n,`${s.cust}，${all?'客户全部不收':`结算 ${f1(s.net-cut)} 斤${cut?`，扣重 ${f1(cut)} 斤`:''}`}`)},
  unhold:n=>put('ships',{id:n,st:'way'}),receipt:(n,photo)=>put('ships',{id:n,photo}),
- // 改价留下改前的价和原因；抽查过“对得上”的，改了价要重新抽查
- setPrice:(no,p,why='')=>{const t=S().tickets.find(t=>t.no===no);if(!t?.sig||t.batch||!(p>0&&p<100))return false;const re=t.price&&t.price!==p,r=S().audit[t.d]?.res[no];
-  putT(no,{price:p,ps:sign('boss'),...(re?{pw:[...(t.pw||[]),{p:t.price,at:Date.now(),why}]}:{}),...(re&&r&&(r.r==='ok'||r.fixed)?{again:true}:{})});if(re)log('改价',t.id,`${t.name}，每斤 ${f2(t.price)} 改为 ${f2(p)}${why?`，${why}`:''}`);Y.ledger();return true},
+ // 定当天的价，或者改价。改价留下改前的价和原因；抽查过“对得上”的，改了价要重新抽查
+ setPrice:(d,p,why='')=>{const q=S().prices[d],k=locked(d);if(!/^\d{4}-\d\d-\d\d$/.test(d)||!(p>0&&p<100)||q?.p===p||(q&&(k.cut||k.paid)))return false;const res=S().audit[d]?.res||{},redo=t=>q&&t.d===d&&res[t.no]&&(res[t.no].r==='ok'||res[t.no].fixed);
+  up({prices:{...S().prices,[d]:{p,by:sign('boss'),was:q?[...q.was,{p:q.p,at:Date.now(),why}]:[]}},tickets:S().tickets.map(t=>redo(t)?{...t,again:true}:t)});log(q?'改价':'定价','',`${Y.dayName(d)}（${d}）的收购价，每斤 ${q?`${f2(q.p)} 改为 `:''}${f2(p)}${why?`，${why}`:''}`);Y.ledger();return true},
  // 截了单还没付款的，可以把一车撤出批次：回到“等截单”，厂长能改价。批次撤空了就取消，号不再用
- pullOut:no=>{const t=S().tickets.find(t=>t.no===no),b=S().pays.find(b=>b.id===t?.batch);if(b?.st!=='open')return false;const nos=b.nos.filter(n=>n!==no),amts=nos.map(n=>amt(S().tickets.find(t=>t.no===n)));
+ pullOut:no=>{const t=S().tickets.find(t=>t.no===no),b=S().pays.find(b=>b.id===t?.batch);if(b?.st!=='open')return false;const nos=b.nos.filter(n=>n!==no),amts=nos.map(n=>amt(tickets().find(t=>t.no===n)));
   up({pays:nos.length?S().pays.map(q=>q.id===b.id?{...q,nos,amt:cents(sum(amts))}:q):S().pays.filter(q=>q.id!==b.id),gone:nos.length?S().gone||[]:[...(S().gone||[]),b.id]});putT(no,{batch:''});log('撤出批次',b.id,`${t.name}，磅单 ${no}`);Y.ledger();return true},
  // 截单：同一个卖货人同一天定了价、没付款的车合成一批。收款户名不是本人的不进批次
  cutOff:()=>{const g=new Map();for(const t of uncut().filter(t=>payOk(t.name)))g.set(t.name+t.d,[...(g.get(t.name+t.d)||[]),t]);const made=[...g.values()].map(ts=>{const {name,sid,d}=ts[0],b={id:nid('FK'),sid,name,d,n:Math.max(0,...S().pays.filter(p=>p.name===name&&p.d===d).map(p=>p.n))+1,nos:ts.map(t=>t.no),amt:cents(sum(ts,amt)),st:'open',cut:Date.now(),at:Date.now(),got:0,inv:''};up({pays:[b,...S().pays],tickets:S().tickets.map(t=>b.nos.includes(t.no)?{...t,batch:b.id}:t)});return b});Y.ledger();return made},
@@ -101,6 +106,6 @@ Y.flow={parts,wasOf,amendable,voidable,GRADES,catOf,RUN,TOL,cents,d1,f1,f2,hm,wh
  docs:()=>[...tickets().filter(t=>t.price).map(t=>({k:'qg',id:t.id,d:t.d,at:t.at,h:`${t.name}，${f1(t.jin)} 斤`,p:`${t.time}，¥ ${f2(amt(t))}`,o:t})),...received().filter(t=>t.line).sort((a,b)=>b.jx.at-a.jx.at).map(t=>({k:'jx',id:t.jx.id,d:iso(t.jx.at),at:t.jx.at,h:`${t.name}进 ${t.line}号线`,p:`${ago(t.jx.at)}，${f1(t.jin)} 斤`,o:t})),...S().dry.filter(d=>d.st==='in').map(d=>({k:'rk',id:d.id,d:iso(d.rat),at:d.rat,h:`${d.line}号线，${f1(d.jin)} 斤`,p:`${when(d.rat)} 签收`,o:d})),...S().ships.map(s=>({k:'ck',id:s.id,d:iso(s.at),at:s.at,h:s.cust,p:`${when(s.at)} 发出，${f1(s.net)} 斤`,o:s}))],
  unsigned:()=>[...S().dry.filter(d=>d.st==='in'&&!d.boss).map(d=>['dry',d]),...S().ships.filter(s=>!s.boss).map(s=>['ships',s])],
  bossSign:ids=>{const by=sign('boss');for(const [k,x] of Y.flow.unsigned())ids.includes(x.id)&&put(k,{id:x.id,boss:Date.now(),by})}};
-Y.part('flow',()=>L,v=>{if(v?.length!==2||!v.every(s=>s.tickets&&s.lines?.length===8))throw Error('账本不对');L=v});
+Y.part('flow',()=>L,v=>{if(v?.length!==2||!v.every(s=>s.tickets&&s.prices&&s.lines?.length===8))throw Error('账本不对');L=v});
 const fresh=Y.fresh;Y.fresh=()=>{fresh?.();L=Y.seed()};
 }

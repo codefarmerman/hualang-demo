@@ -3,20 +3,29 @@ const h = require('./helpers');
 const { test, expect, tap, dock, as, h1, led } = h;
 
 const end = page => tap(page, '#end');
-// 把等定价的车都定上价
-const priceAll = page => led(page, F => { for (const t of F.unpriced()) F.setPrice(t.no, 18); });
+const { priceAll } = h;
 
 test('没过磅、没签字、没定价、缺号都拦着；没进线、没签收、没付款只提醒', async ({ page }) => {
   await h.open(page);
   await end(page);
   await expect(h1(page)).toHaveText('还有 2 件事');
   await expect(page.locator('.duty')).toContainText('符明');
-  await expect(page.locator('#boss')).toContainText('林春');
-  for (const s of ['还没进生产线', '干果仓还没签收', '定了价还没付款', '厂长还没签字']) await expect(page.locator('.soft')).toContainText(s);
+  await expect(page.locator('#boss')).toContainText('今天的收购价6 车在等');
+  await expect(page.locator('.soft')).not.toContainText('定了价还没付款'); // 今天还没定价，谈不上付款
+  for (const s of ['还没进生产线', '干果仓还没签收', '厂长还没签字']) await expect(page.locator('.soft')).toContainText(s);
   await page.evaluate(() => self.yard.DO.shutDay());
   expect(await page.evaluate(() => self.yard.closing.shut())).toBe(false);
   await dock(page); // 直接去办第一件
   await expect(h1(page)).toHaveText('符明在等过磅');
+});
+
+test('当天的价只算一件事；定了价没付款的提醒付款', async ({ page }) => {
+  await h.open(page);
+  expect(await page.evaluate(() => self.yard.closing.count())).toBe(2);
+  await priceAll(page);
+  expect(await page.evaluate(() => self.yard.closing.count())).toBe(1);
+  await end(page);
+  await expect(page.locator('.soft')).toContainText('定了价还没付款');
 });
 
 test('收工出第 1 版附件包；又来了车就过期，办完重新收工出第 2 版', async ({ page }) => {
@@ -85,7 +94,7 @@ test.describe('过了零点', () => {
     await h.weigh(page, { stop: 'sign' });
     await page.clock.runFor('03:00');
     await h.sign(page);
-    const v = await led(page, F => { F.setPrice('0013127', 18); return self.yard.voucher(F.docs().find(d => d.o.no === '0013127')); });
+    const v = await led(page, F => { F.setPrice('2026-12-15', 18); return self.yard.voucher(F.docs().find(d => d.o.no === '0013127')); });
     expect(v).toContain('S1-QG-20261215-007');
     expect(v).toContain('2026-12-15 23:5');
     expect(v).toContain('12-16 00:0');
@@ -97,7 +106,7 @@ test.describe('过了零点', () => {
     await end(page);
     await page.clock.runFor('05:00');
     await dock(page, '收工');
-    expect(await led(page, F => Object.keys(F.s().packs))).toEqual(['2026-12-15']);
+    expect(await led(page, F => Object.keys(F.s().packs).sort())).toEqual(['2026-12-14', '2026-12-15']); // 14 号开场就收过工
   });
   test('同一个卖货人跨天的车分成两笔付款', async ({ page }) => {
     await h.open(page, '2026-12-15T23:58:00+08:00');
@@ -106,7 +115,7 @@ test.describe('过了零点', () => {
     await h.arrive(page, '符明');
     await h.weigh(page);
     await priceAll(page);
-    expect(await led(page, F => F.cutOff().filter(b => b.name === '符明').map(b => b.d).sort())).toEqual(['2026-12-15', '2026-12-16']);
+    expect(await led(page, F => F.cutOff().filter(b => b.name === '符明').map(b => b.d).sort())).toEqual(['2026-12-14', '2026-12-15', '2026-12-16']);
   });
   test('昨天进的线今天退回，青果账多记一笔，仍然对得平', async ({ page }) => {
     await h.open(page, '2026-12-15T23:58:00+08:00');

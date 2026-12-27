@@ -5,6 +5,8 @@ const AX=[.8279,-.2341],TRAVEL=6.75,PAN=[4.86,-1.2],GEO={"frames":{"bg":[[-3.85,
 const u=n=>`calc(var(--u)*${n})`,put=(el,[[cx,cy],[w,h]])=>{el.style.cssText+=`;left:${u(cx-w/2)};top:${u(-(cy+h/2))};width:${u(w)};height:${u(h)}`};
 for(const k of['bg','palm'])put($('#'+k),GEO.frames[k]);put($('#led'),[GEO.led,[GEO.ledw,GEO.ledh]]);
 const hubs=[...document.querySelectorAll('.hub')];
+// 背景图到了，场景才一起显出来，读数牌不会先悬在空白里
+for(const ev of['load','error'])$('#bg').addEventListener(ev,()=>$('#yard').classList.add('lit'),{once:true});
 // cars：今天登记的车；car：首页正在办的这辆；on：画面上画的这辆（登记时先画新车，登记完才算数）
 // 两个厂各有各的车，yards 是架子，切厂的时候换一格
 const shelf=()=>Y.seedCars().map(cars=>({cars,at:0}));
@@ -41,10 +43,12 @@ let state='wait';
 const f1=n=>(Math.round(n*10)/10).toLocaleString('zh-CN',{maximumFractionDigits:1});
 const fx=n=>n.toLocaleString('zh-CN',{minimumFractionDigits:1}),off=c=>c.st==='done'||c.st==='gone',onsite=()=>cars.filter(c=>!off(c));
 const NAMES={wait:'等过磅',read:'在磅上',unload:'在卸货',unsigned:'待签字'};
+// 在场的车办到哪一步了
+const stage=c=>c.st==='unload'&&Y.halfOf(c)?'没录完':NAMES[c.st];Y.stage=stage;
 const thumb=(c,f=true)=>{const k=c.k,m=app.classList.contains('night')?'night':'day';return `<i class="th${k.wheels?'':' fit'}" aria-hidden="true"><img alt="" src="${IMG}${f?k.img:k.bare}-${m}.webp">${k.wheels?`<img alt="" src="${IMG}wheels-${m}.webp">`:''}</i>`};
 // 在场不止一辆时，首页排成一排，点哪辆办哪辆；磅上正在称的时候不能换
 const queue=()=>{const q=onsite(),lock=state==='drive'||state==='read';$('#onsite').hidden=!q.length||(q.length===1&&q[0]===car);$('#onsite').classList.toggle('lock',lock);
- const had=$('#onsite').contains(document.activeElement)?document.activeElement.dataset.car:null;$('#onsite').innerHTML=`<h2>在场 ${q.length} 车</h2><div class="q">${q.map(c=>`<button data-car="${cars.indexOf(c)}" aria-pressed="${c===car}"${lock?' disabled':''}>${thumb(c,c.st==='wait'||c.st==='read')}<b>${c.s.name}</b><span>${c.st==='unload'&&Y.halfOf(c)?'没录完':NAMES[c.st]}</span></button>`).join('')}</div>`;if(had!=null)$(`[data-car="${had}"]`)?.focus({preventScroll:true})};
+ const had=$('#onsite').contains(document.activeElement)?document.activeElement.dataset.car:null;$('#onsite').innerHTML=`<h2>在场 ${q.length} 车</h2><div class="q">${[...q].sort((a,b)=>(b===car)-(a===car)).map(c=>`<button data-car="${cars.indexOf(c)}" aria-pressed="${c===car}"${lock?' disabled':''}>${thumb(c,c.st==='wait'||c.st==='read')}<b>${c.s.name}</b><span>${stage(c)}</span></button>`).join('')}</div>`;if(had!=null)$(`[data-car="${had}"]`)?.focus({preventScroll:true});const row=$('#onsite .q');if(row)row.scrollLeft=0};
 const ledger=()=>{const F=Y.flow;if(!F)return;const all=F.received(Y.today()).map(t=>({...t,st:F.state(t)})),lines=[...new Set(all.map(t=>t.line))].sort((x,y)=>x-y);
  $('#cnt').textContent=all.length;$('#tot').textContent=f1(all.reduce((a,t)=>a+t.jin,0));
  const row=t=>`<div>${t.name}<span>${t.plot}</span><p>${t.time}，磅单 ${t.no}</p></div><div class="r">${f1(t.jin)}<p${['待定价','待签字','回单待核对'].includes(t.st)?' class="hot"':''}>${t.st}</p></div>`;
@@ -102,7 +106,7 @@ const close=()=>{if(!sheet.classList.contains('on'))return;sheet.classList.remov
 const LOOK='yard-look';let look='auto';try{look=localStorage.getItem(LOOK)||'auto'}catch{}
 const dress=()=>{const h=new Date().getHours(),n=look==='night'||(look==='auto'&&(h>=18||h<6));app.classList.toggle('night',n);document.documentElement.classList.toggle('night',n);const m=n?'night':'day';
  $('#bg').src=`${IMG}bg-${m}.webp`;draw();queue();$('#palm').src=IMG+'palm-day.webp';$('#palm').style.display=n?'none':''};
-const account=()=>{const p=Y.me();open(p.n,p.at,`<div class="seg" role="group" aria-label="画面">${[['auto','跟着时间'],['day','白天'],['night','夜里']].map(([k,t])=>`<button data-look="${k}" aria-pressed="${look===k}">${t}</button>`).join('')}</div><div class="opts more"><button type="button" class="tour" data-a="route">演示路线</button><button type="button" data-a="restart">从头再看，换回初始数据</button></div>`,[...(p.sign?[['alt','signature','我的签名']]:[]),['alt','switch','换账号']])};
+const account=()=>{const p=Y.me();open(p.n,p.at,`<div class="seg" role="group" aria-label="画面">${[['auto','跟着时间'],['day','白天'],['night','夜里']].map(([k,t])=>`<button data-look="${k}" aria-pressed="${look===k}">${t}</button>`).join('')}</div><div class="opts more">${p.sign?'<button type="button" data-a="signature">我的签名</button>':''}<button type="button" data-a="restart">从头再看，换回初始数据</button></div>`,[['alt','close','关掉']]);const s=sheet.querySelector('.seg'),o=sheet.querySelector('.opts');s.insertAdjacentHTML('beforebegin','<button type="button" class="btn go sw" data-a="switch">换岗位</button>');o.insertAdjacentHTML('afterend','<h3 class="lk">画面</h3>');sheet.querySelector('.lk').after(s)};
 const zoom=to=>{const z=T.z;return anim(480,k=>{T.z=z+(to-z)*smooth(k)})};
 const later=(h,p)=>open(h,p,'',[['go','close','知道了']]);
 const DO={weigh,again,close,leave:()=>open(`${car.s.name}未成交离场？`,`车会从在场名单里移除${car.st==='wait'?'':'，称过的数不算'}。正式系统要写原因。`,'',[['alt','close','再等等'],['go','left','确认离场']]),
@@ -115,16 +119,18 @@ const DO={weigh,again,close,leave:()=>open(`${car.s.name}未成交离场？`,`�
 };
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.look){look=b.dataset.look;try{localStorage.setItem(LOOK,look)}catch{}dress();sheet.querySelectorAll('[data-look]').forEach(x=>x.setAttribute('aria-pressed',x===b));return}if(b.dataset.car){const c=cars[b.dataset.car];if(c&&c!==car)swap(c);return}DO[b.dataset.a]?.()});
 veil.addEventListener('click',close);document.addEventListener('keydown',e=>{if(e.key==='Escape')close();if(e.key==='Tab'&&sheet.classList.contains('on')){const f=[...sheet.querySelectorAll('button:not([disabled]),input')],i=f.indexOf(document.activeElement);if(e.shiftKey&&i<=0){e.preventDefault();f.at(-1).focus()}else if(!e.shiftKey&&(i<0||i===f.length-1)){e.preventDefault();f[0].focus()}}});
-$('#me').addEventListener('click',account);
+$('#who1').addEventListener('click',account);
 
 app.style.setProperty('--top',`calc(env(safe-area-inset-top,0px) + ${u(5.75)} + 62px)`);
 // 首页右上角是账号，别的页左上角是返回；“全部岗位”在地磅首页也能退回总览
 // 左上角返回：各屏登记自己的退法，点一次只退一层
-const backs={};Y.onBack=(v,f)=>{backs[v]=f};$('#back').addEventListener('click',()=>backs[app.dataset.view]?.());Y.goBack=()=>backs[app.dataset.view]?.();
-const head=()=>{const v=app.dataset.view,top=v==='home';$('#back').hidden=!(!top||Y.me().k==='all');$('#me').hidden=!top};
+const backs={};Y.onBack=(v,f)=>{backs[v]=f};$('#back').addEventListener('click',()=>backs[app.dataset.view]?.());Y.goBack=()=>backs[app.dataset.view]?.();DO.back=Y.goBack;
+// 首页才能换岗位、开账号；二级页上姓名只是文字
+const meOn=x=>{$('#me').hidden=!x;$('#who1').disabled=!x};
+const head=()=>{const v=app.dataset.view,top=v==='home';$('#back').hidden=!(!top||Y.me().k==='all');meOn(top)};
 Y.start=()=>{take(Y.me().ent);mount(car,car.st==='wait'||car.st==='read');dress();Object.assign(T,spot(car));show(car.st==='read'?car.gross:0);ledger();set(car.st,1);const roll=car.st==='wait'&&!still&&Y.me().k==='scale';if(roll)T.s=-1.5;paint();
  if(roll)ready().then(()=>{if(state==='wait'&&T.s<0&&app.dataset.view==='home'){const to=spot(car).s;anim(1100,k=>{T.s=-1.5+(to+1.5)*ease(k)}).then(ok=>ok&&settle())}})};
-Object.assign(Y,{refocus,IMG,$,app,still,T,VIEW,DO,anim,smooth,ease,settle,glide,show,say,set,view,zoom,load,buzz,open,close,later,f1,fx,move,mount,ready,fade,rollOn,swap,change,spot,thumb,paint,hold,ledger,tally(){},
+Object.assign(Y,{refocus,meOn,IMG,$,app,still,T,VIEW,DO,anim,smooth,ease,settle,glide,show,say,set,view,zoom,load,buzz,open,close,later,f1,fx,move,mount,ready,fade,rollOn,swap,change,spot,thumb,paint,hold,ledger,tally(){},
  car:()=>car,cars:()=>cars,onsite,idle:()=>!holds,
  add:c=>{cars.push(c);car=c},
  head,dress,clearDay:d=>{cars=cars.filter(c=>!off(c)||c===car||Y.iso(c.at)===d)},
