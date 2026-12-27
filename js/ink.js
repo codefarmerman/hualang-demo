@@ -11,7 +11,7 @@ Y.inkPic=(strokes,W,H)=>{const p=strokes.flat(),xs=p.map(q=>q.x*W),ys=p.map(q=>q
  return{img:c.toDataURL('image/png'),box:{x:x0,y:y0,w,h}}};
 
 Y.inkPad=(pad,{locked=()=>false,lift})=>{
- const cv=pad.querySelector('canvas'),cx=cv.getContext('2d');let strokes=[],cur=null;
+ const cv=pad.querySelector('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});let strokes=[],cur=null;
  const W=()=>pad.clientWidth,H=()=>pad.clientHeight,draw=(s,from)=>stroke(cx,s,p=>p.x*W(),p=>p.y*H(),1,from);
  const size=()=>{const r=devicePixelRatio||1;if(!W())return;cv.width=W()*r;cv.height=H()*r;cx.setTransform(r,0,0,r,0,0);strokes.forEach(s=>draw(s))};
  // 有没有签：沿用现有演示页的标准，笔画走过 40 以上且画布上真有笔迹，点一下不算

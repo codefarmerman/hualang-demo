@@ -17,7 +17,7 @@ test.describe('填错以后能改', () => {
     expect(t.jin).toBeCloseTo(was.jin + 20, 1);
     await sign(page);
     expect(await led(page, F => { const g = F.green(); return [F.tickets().filter(t => t.no === '0013127').length, Math.abs(g.end - g.real) < 0.06, F.s().log.some(l => l.k === '过磅更正')]; })).toEqual([1, true, true]);
-    expect(await led(page, F => { F.setPrice('0013127', 18); return self.yard.voucher(F.docs().find(d => d.o.no === '0013127')); })).toMatch(/更正前毛重 [\d,.]+ 公斤，结算重量 [\d,.]+ 斤，.+林小东改/);
+    expect(await led(page, F => { F.setPrice(self.yard.today(), 18); return self.yard.voucher(F.docs().find(d => d.o.no === '0013127')); })).toMatch(/更正前毛重 [\d,.]+ 公斤，结算重量 [\d,.]+ 斤，.+林小东改/);
   });
   test('没签字的可以作废：要选原因，号不能再用，账也退掉；作废重称的回到等过磅', async ({ page }) => {
     await open(page);
@@ -91,7 +91,7 @@ test.describe('填错以后能改', () => {
   });
   test('昨天过磅的车今天更正，进线以后退回或作废，青果账都对得平', async ({ page }) => {
     await open(page, h.cst(h.TODAY, '23:30'));
-    await led(page, F => { for (const no of ['0013127', '0013128']) F.addTicket({ ...F.tickets()[0], no, id: 'QG-' + no, sig: null, price: 0, line: 0, jx: null, at: Date.now(), jin: 840 }); });
+    await led(page, F => { for (const no of ['0013127', '0013128']) F.addTicket({ ...F.tickets()[0], no, id: 'QG-' + no, sig: null, line: 0, jx: null, at: Date.now(), jin: 840 }); });
     await page.clock.fastForward('01:00:00');
     const r = await led(page, F => {
       const k = F.s().lines.find(l => l.st !== 'run').k, out = [], ok = () => { const g = F.green(); out.push(Math.abs(g.end - g.real) < 0.06); };
@@ -133,7 +133,7 @@ test.describe('填错以后能改', () => {
     await tap(page, '#sign [data-a="scrap"]');
     await sheet(page, '卖货人不卖了');
     await sheet(page, '确认作废');
-    await led(page, F => { for (const t of F.unpriced()) F.setPrice(t.no, 18); });
+    await h.priceAll(page);
     await tap(page, '#end');
     await dock(page, '收工');
     await tap(page, '#dock .btn');
@@ -168,10 +168,10 @@ test.describe('填错以后能改', () => {
 test.describe('改价', () => {
   test('车都定完价，厂长首页还能进改价；要写原因，原价和原因留在单据上', async ({ page }) => {
     await open(page);
-    await price(page, '林春', 18);
+    await price(page, 18.5);
     await as(page, 'boss');
     await job(page, '改价');
-    await tap(page, '[data-do="reprice:0013124"]');
+    await tap(page, `[data-do="reprice:${h.TODAY}"]`);
     await page.locator('#rp').fill('20');
     await tap(page, '#sheet .btn.go');
     await expect(page.locator('#rh')).toContainText('还差改价原因');
@@ -179,10 +179,13 @@ test.describe('改价', () => {
     await tap(page, '#sheet .btn.go');
     const v = await led(page, F => self.yard.voucher(F.docs().find(d => d.o.no === '0013124')));
     expect(v).toContain('原 18.50，行情变动');
+    // 当天的车一起变；定过价的昨天不动
+    expect(await led(page, (F, a, Y) => [0, 1].map(n => [...new Set(F.tickets(Y.shift(Y.today(), -n)).map(t => t.price))]))).toEqual([[20], [18]]);
     expect(await led(page, F => F.s().log[0].k)).toBe('改价');
   });
-  test('截单后发现价错：出纳撤出批次，厂长改价，再进下一批', async ({ page }) => {
+  test('截单后发现价错：当天的车都撤出批次，厂长才能改价，再进下一批', async ({ page }) => {
     await open(page);
+    await h.priceAll(page);
     await as(page, 'cash');
     await dock(page, '截单');
     await sheet(page, '确认截单');
@@ -190,7 +193,9 @@ test.describe('改价', () => {
     await page.evaluate(id => self.yard.post('pay', { id }), p.id);
     await tap(page, main(page).locator('[data-do="pullAsk:0013124"]'));
     await sheet(page, '确认撤出');
-    expect(await led(page, F => [!!F.tickets().find(t => t.no === '0013124').batch, F.setPrice('0013124', 19, '单价录错'), F.pullOut('0013124')])).toEqual([false, true, false]);
+    // 只撤一车还不行：同一天别的车已经截了单
+    expect(await led(page, (F, d) => [!!F.tickets().find(t => t.no === '0013124').batch, F.pullOut('0013124'), F.setPrice(d, 19, '单价录错')], h.TODAY)).toEqual([false, false, false]);
+    expect(await led(page, (F, d) => { for (const t of F.tickets(d)) if (t.batch) F.pullOut(t.no); return [F.locked(d), F.setPrice(d, 19, '单价录错'), F.tickets(d).every(t => t.price === 19)]; }, h.TODAY)).toEqual([{ cut: 0, paid: 0 }, true, true]);
     await page.evaluate(() => self.yard.post('cash'));
     await dock(page, '截单');
     await sheet(page, '确认截单');
@@ -203,8 +208,10 @@ test.describe('改价', () => {
     await as(page, 'boss');
     await job(page, '今日抽查');
     const no = '0013124';
+    await h.priceAll(page);
+    await page.evaluate(() => self.yard.ui.refresh());
     await page.evaluate(no => self.yard.ACT.mark(`${no},ok`), no);
-    await led(page, (F, no) => F.setPrice(no, 21, '行情变动'), no);
+    await led(page, (F, d) => F.setPrice(d, 21, '行情变动'), h.TODAY);
     expect(await led(page, (F, no) => F.tickets().find(t => t.no === no).again, no)).toBe(true);
     await as(page, 'boss');
     await job(page, '今日抽查');
@@ -241,7 +248,7 @@ test.describe('重量', () => {
   });
   test('磅单号到 9999999 以后，默认号仍是能用的 7 位号', async ({ page }) => {
     await open(page);
-    expect(await led(page, F => { F.addTicket({ ...F.tickets()[0], no: '9999999', id: 'QG-T', at: Date.now(), line: 0, price: 0 }); return F.nextNo(); })).toBeLessThanOrEqual(9999999);
+    expect(await led(page, F => { F.addTicket({ ...F.tickets()[0], no: '9999999', id: 'QG-T', at: Date.now(), line: 0 }); return F.nextNo(); })).toBeLessThanOrEqual(9999999);
   });
   test('各等级取整后加起来等于总数', async ({ page }) => {
     await open(page);
@@ -253,7 +260,7 @@ test.describe('重量', () => {
 test('昨天收了工，今天截单付款，不再说昨天没收工；提示昨天的附件包要更新', async ({ page }) => {
   await open(page, '2026-12-15T22:30:00+08:00');
   await weigh(page);
-  await led(page, F => { for (const t of F.unpriced()) F.setPrice(t.no, 18); });
+  await h.priceAll(page);
   await tap(page, '#end');
   await dock(page, '收工');
   await page.clock.fastForward('11:00:00');
@@ -267,13 +274,12 @@ test('昨天收了工，今天截单付款，不再说昨天没收工；提示�
 test('设备时间往回调了，照常能点；刷新以后换成当天的初始数据', async ({ page }) => {
   await open(page);
   await tap(page, '#me');
-  await page.locator('#sheet .btn', { hasText: '换账号' }).click();
   await idle(page);
   await page.evaluate(() => { const N = Date.now; Date.now = () => N() - 6e5; });
   await page.clock.runFor(600);
   await page.locator('#back').click({ timeout: 3000 });
   await idle(page);
-  await expect(h1(page)).not.toHaveText('换账号');
+  await expect(h1(page)).not.toHaveText('换岗位');
 });
 
 test.describe('保存进度', () => {
@@ -355,7 +361,7 @@ test.describe('返回和演示路线', () => {
     await as(page, 'all');
     await tap(page, page.getByRole('button', { name: '从地磅开始' }));
     await expect(page.locator('#back')).toBeVisible();
-    await tap(page, '#me');
+    await tap(page, '#who1');
     await tap(page, '#sheet [data-a="restart"]');
     await tap(page, '#sheet [data-a="restartOk"]');
     expect(await led(page, (F, a, Y) => [Y.me().k, Y.where()])).toEqual(['scale', 'home']);
@@ -365,8 +371,10 @@ test.describe('返回和演示路线', () => {
     await open(page);
     const r = await led(page, (F, a, Y) => {
       Y.setMe('boss', 0);
-      F.up({ dry: F.s().dry.map(d => d.id === 'S1-RK-20261224-001' ? { ...d, st: 'way', rat: null } : d) });
-      const x = F.s().dry.find(d => d.id === 'S1-RK-20261224-001'), day = Y.iso(x.at), dry = () => Y.history.days().find(o => o.d === day).dry, was = dry();
+      // 前天的那张入库单；单号跟着日期走，不能写死
+      const id = `S1-RK-${Y.shift(Y.today(), -2).replace(/-/g, '')}-001`;
+      F.up({ dry: F.s().dry.map(d => d.id === id ? { ...d, st: 'way', rat: null } : d) });
+      const x = F.s().dry.find(d => d.id === id), day = Y.iso(x.at), dry = () => Y.history.days().find(o => o.d === day).dry, was = dry();
       Y.setMe('kiln', 0);
       F.fixOutput(x.id, x.jin - 10);
       Y.setMe('boss', 0);
@@ -401,7 +409,8 @@ test.describe('返回和演示路线', () => {
     await ready(page);
     await expect(page.locator('#tour b')).toHaveText('4/20');
     await led(page, (F, a, Y) => { Y.DO.tourNext(); });
-    await expect(page.locator('#sheet')).toContainText('还没录完');
+    await expect(page.locator('#toast.on')).toContainText('还没录完');
+    await expect(page.locator('#sheet.on')).toHaveCount(0);
   });
   test('车正在上磅时点单据，只提示，不会把岗位锁住', async ({ page }) => {
     await open(page);

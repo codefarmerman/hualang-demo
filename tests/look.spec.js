@@ -14,8 +14,8 @@ const walk = async (page, look) => {
   await tap(page, '#dock [data-a="new"]'); await look('到场登记'); await tap(page, '#back');
   await tap(page, '#end'); await look('收工检查'); await tap(page, '#back');
   await tap(page, page.locator('.see').first()); await look('一车的单子'); await tap(page, '#back');
-  await tap(page, '#me'); await look('账号'); await h.sheet(page, '我的签名'); await look('我的签名'); await tap(page, '#back');
-  await tap(page, '#me'); await h.sheet(page, '换账号'); await look('换账号'); await tap(page, '#back');
+  await tap(page, '#who1'); await look('账号'); await h.sheet(page, '我的签名'); await look('我的签名'); await tap(page, '#back');
+  await tap(page, '#me'); await look('换岗位'); await tap(page, '#back');
   const go = async (f, n) => { await page.evaluate(f => (0, eval)(`(${f})`)(self.yard), f.toString()); await h.idle(page); await look(n); };
   for (const [k, ps] of Object.entries(HOMES)) {
     await as(page, k);
@@ -77,9 +77,10 @@ test('演示路线 20 步都打得开，换到对应的岗位，亮着的是这�
   expect(steps).toHaveLength(20);
   for (const s of steps) {
     if (await page.locator('#me').isHidden()) await as(page, 'all');
-    // 电脑上路线一直在左边，手机上从账号里打开
+    // 电脑上路线一直在左边，手机上点右上角打开
     const side = await page.locator('#guide').isVisible();
-    if (!side) { await tap(page, '#me'); await tap(page, '#sheet .tour'); }
+    // 走到一半时，路线清单从上面那条说明里打开
+    if (!side) await tap(page, await page.locator('#way').isVisible() ? '#way' : '#tour .why');
     await tap(page, `${side ? '#guide' : '#sheet'} [data-step="${s.i},${s.j}"]`);
     if (await page.locator('#sheet.on').count()) { await expect(page.locator('#sheet')).toContainText('现在没有'); await page.keyboard.press('Escape'); continue; }
     expect(s.lit, s.t).toContain(await page.evaluate(() => self.yard.where()));
@@ -130,11 +131,11 @@ test('只用键盘能选人、拍照登记；弹窗里 Tab 不会跑出去，Esc
   await page.locator('[data-a="register"]').press('Enter');
   await h.idle(page);
   await expect(h1(page)).toContainText('林春');
-  await page.locator('#me').press('Enter');
+  await page.locator('#who1').press('Enter');
   for (let i = 0; i < 12; i++) { await page.keyboard.press('Tab'); expect(await page.evaluate(() => !!document.activeElement.closest('#sheet'))).toBe(true); }
   await page.keyboard.press('Escape');
   await expect(page.locator('#sheet.on')).toHaveCount(0);
-  await expect(page.locator('#me')).toBeFocused();
+  await expect(page.locator('#who1')).toBeFocused();
 });
 
 test('逐字输入不丢焦点；中文输入法组字时不打断', async ({ page, browserName }) => {

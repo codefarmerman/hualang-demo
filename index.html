@@ -19,6 +19,12 @@
 [data-lost] body>:not(#lost){visibility:hidden!important}
 #lost h2{margin:0 0 8px;font-size:26px;line-height:1.3;font-weight:700}
 #lost p{margin:0 0 24px;max-width:19em;color:var(--mut,#50544f)}
+#boot{position:fixed;inset:0;z-index:998;display:grid;place-content:center;justify-items:center;gap:16px;background:var(--ground,#eff1f0);color:var(--ink,#171a19);font:800 27px/1.2 "PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",sans-serif;transition:opacity .25s,visibility .25s}
+#boot i{width:132px;height:3px;border-radius:2px;background:rgba(128,134,130,.3);overflow:hidden}
+#boot i::after{content:'';display:block;width:40%;height:100%;border-radius:2px;background:var(--act,#0c5a38);animation:boot 1.1s ease-in-out infinite alternate}
+@keyframes boot{from{transform:translateX(-20%)}to{transform:translateX(170%)}}
+@media(prefers-reduced-motion:reduce){#boot i::after{animation:none;width:100%;opacity:.4}}
+[data-ready] #boot{opacity:0;visibility:hidden}[data-lost] #boot{display:none}
 #lost button{min-width:200px;min-height:56px;padding:8px 24px;border:0;border-radius:16px;background:var(--act,#0c5a38);color:var(--act-ink,#fff);font:inherit;font-size:19px;font-weight:700;cursor:pointer}
 </style>
 <script>
@@ -33,24 +39,25 @@
   // 样式没到，浏览器整页都不画，提示也出不来：停止加载，只留提示。
   // 苹果的浏览器改了 media 就会画，马上停止反而不画；火狐要停止了才画，所以先改、再停
   var css=[].filter.call(document.querySelectorAll('link[rel=stylesheet]'),function(l){return !l.sheet});
-  if(css.length){root.dataset.lost='file';css.forEach(function(l){l.media='not all'});return setTimeout(function(){stop()},500)}
+  if(css.length){root.dataset.lost='file';css.forEach(function(l){l.media='not all'});return setTimeout(function(){if(!self.reloading)stop()},500)}
   root.dataset.lost='slow';
   new MutationObserver(function(){if(root.dataset.ready&&root.dataset.lost==='slow')delete root.dataset.lost}).observe(root,{attributes:true,attributeFilter:['data-ready']});
  }
  arm();
 })();
 </script>
-<link rel="stylesheet" href="css/base.css?v=a6e4d68bf4">
-<link rel="stylesheet" href="css/more.css?v=a6e4d68bf4">
-<link rel="stylesheet" href="css/print.css?v=a6e4d68bf4">
+<link rel="stylesheet" href="css/base.css?v=d9b23437b2">
+<link rel="stylesheet" href="css/more.css?v=d9b23437b2">
+<link rel="stylesheet" href="css/print.css?v=d9b23437b2">
 </head>
 <body>
-<div id="lost" role="alert"><h2>页面没有加载完整</h2><p>可能是网络不稳定，请重新加载。<br>多次出现时，请换个网络再试。</p><button type="button" onclick="location.reload()">重新加载</button></div>
+<div id="lost" role="alert"><h2>页面没有加载完整</h2><p>可能是网络不稳定，请重新加载。<br>多次出现时，请换个网络再试。</p><button type="button" onclick="self.reloading=1;location.reload()">重新加载</button></div>
+<div id="boot" aria-hidden="true"><b>华榔进销存</b><i></i></div>
 <div id="tour" role="region" aria-label="演示路线" hidden></div>
 <div id="app" data-view="home">
  <div id="yard" aria-hidden="true"><div id="cam"><div id="world"><img id="bg" alt=""><img id="palm" alt=""><svg id="led" viewBox="0 0 330 106"></svg>
   <div id="truck"><div id="beam"></div><img id="shadow" alt=""><img id="body" alt=""><img id="wheels" alt=""><img class="hub" alt=""><img class="hub" alt=""></div></div></div><div id="scene"></div></div>
- <header><button id="back" hidden aria-label="回首页"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M17 5.500 8.500 14l8.500 8.500"/></svg></button><div><b>林小东</b><span>一厂地磅</span></div><button id="me" aria-label="账号和画面设置"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2"><circle cx="14" cy="14" r="11.5"/><circle cx="14" cy="11.6" r="4"/><path d="M6.6 22.4c1.5-3.2 4.200-4.900 7.400-4.900s5.900 1.700 7.400 4.900"/></svg></button></header>
+ <header><button id="back" hidden aria-label="回首页"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M17 5.500 8.500 14l8.500 8.500"/></svg></button><button id="who1" type="button" title="账号和画面设置"><b>林小东</b><span>一厂地磅</span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 7.500 5 5 5-5"/></svg></button><button id="way" class="tour" type="button" data-a="route">演示路线</button><button id="me" type="button" data-a="switch">换岗位</button></header>
  <main>
  <div id="say" aria-live="polite"><h1 class="swap" tabindex="-1"></h1><div id="sub" class="swap"></div></div>
  <section id="arrive" hidden>
@@ -61,6 +68,7 @@
  <section id="form" hidden>
   <div class="ln"><span id="t0"></span><label for="gross">毛重<small id="gs"></small></label><div class="num"><input id="gross" inputmode="decimal" autocomplete="off"><small>公斤</small></div></div>
   <div class="ln"><span id="t1"></span><label for="tare">皮重<small id="ts"></small></label><div class="num"><input id="tare" inputmode="decimal" autocomplete="off" placeholder="等空车"><small>公斤</small></div></div>
+  <p class="hint" id="wh" hidden></p>
   <button class="lnk" id="preset" type="button"></button>
   <div class="blk" id="ded"><div class="hd"><h2>扣杂</h2><div class="seg" role="group" aria-label="扣杂情况"><button type="button" data-qc="ok">无扣杂</button><button type="button" data-qc="ded">有扣杂</button></div></div>
    <div id="more" hidden><div class="hd"><div class="seg sm" role="group" aria-label="扣杂录法"><button type="button" data-dm="pct">按比例</button><button type="button" data-dm="jin">按斤数</button></div><div class="step"><button type="button" data-st="-1" aria-label="减少">−</button><label class="cap" for="dv" id="dl">扣杂率</label><input id="dv" inputmode="decimal" autocomplete="off"><span id="du">%</span><button type="button" data-st="1" aria-label="增加">+</button></div></div>
@@ -71,6 +79,7 @@
  <section id="sign" hidden><div class="paper">
   <div class="pt"><h2>青果过磅确认单</h2><span id="sno"></span></div>
   <p class="big"><b id="sj"></b><span>斤</span></p>
+  <p class="cut" id="scut"></p><button type="button" class="lnk" id="smore" aria-expanded="false" aria-controls="calc">看明细</button>
   <dl id="calc" class="calc"></dl>
   <p class="only">只确认重量和扣杂。价格由厂长另外定。</p>
   <div id="pad" class="pad"><canvas id="ink" role="img" aria-label="符明的签名区"></canvas><p id="here" class="here" role="status"></p></div>
@@ -96,29 +105,29 @@
 <div id="dock" role="region" aria-label="这一页的操作"></div><div id="veil"></div><div id="sheet" role="dialog" aria-modal="true" aria-labelledby="st"></div>
 <aside id="guide" aria-label="演示说明"><div id="gnote"></div><h2 class="gh">演示路线</h2><p class="gp">点一步，就换成那个岗位的账号，打开真的页面。</p><nav id="gway" aria-label="演示路线"></nav></aside>
 <div id="toast" role="status"></div><div id="paper" aria-hidden="true"></div>
-<script src="js/store.js?v=a6e4d68bf4"></script>
-<script src="js/people.js?v=a6e4d68bf4"></script>
-<script src="js/cars.js?v=a6e4d68bf4"></script>
-<script src="js/seed.js?v=a6e4d68bf4"></script>
-<script src="js/page.js?v=a6e4d68bf4"></script>
-<script src="js/flow.js?v=a6e4d68bf4"></script>
-<script src="js/settle.js?v=a6e4d68bf4"></script>
-<script src="js/ink.js?v=a6e4d68bf4"></script>
-<script src="js/sign.js?v=a6e4d68bf4"></script>
-<script src="js/arrive.js?v=a6e4d68bf4"></script>
-<script src="js/day.js?v=a6e4d68bf4"></script>
-<script src="js/mine.js?v=a6e4d68bf4"></script>
-<script src="js/staff.js?v=a6e4d68bf4"></script>
-<script src="js/post.js?v=a6e4d68bf4"></script>
-<script src="js/post-make.js?v=a6e4d68bf4"></script>
-<script src="js/post-books.js?v=a6e4d68bf4"></script>
-<script src="js/post-office.js?v=a6e4d68bf4"></script>
-<script src="js/post-boss.js?v=a6e4d68bf4"></script>
-<script src="js/voucher.js?v=a6e4d68bf4"></script>
-<script src="js/history.js?v=a6e4d68bf4"></script>
-<script src="js/post-report.js?v=a6e4d68bf4"></script>
-<script src="js/guide.js?v=a6e4d68bf4"></script>
-<script src="js/back.js?v=a6e4d68bf4"></script>
-<script src="js/boot.js?v=a6e4d68bf4"></script>
+<script src="js/store.js?v=d9b23437b2"></script>
+<script src="js/people.js?v=d9b23437b2"></script>
+<script src="js/cars.js?v=d9b23437b2"></script>
+<script src="js/seed.js?v=d9b23437b2"></script>
+<script src="js/page.js?v=d9b23437b2"></script>
+<script src="js/flow.js?v=d9b23437b2"></script>
+<script src="js/settle.js?v=d9b23437b2"></script>
+<script src="js/ink.js?v=d9b23437b2"></script>
+<script src="js/sign.js?v=d9b23437b2"></script>
+<script src="js/arrive.js?v=d9b23437b2"></script>
+<script src="js/day.js?v=d9b23437b2"></script>
+<script src="js/mine.js?v=d9b23437b2"></script>
+<script src="js/staff.js?v=d9b23437b2"></script>
+<script src="js/post.js?v=d9b23437b2"></script>
+<script src="js/post-make.js?v=d9b23437b2"></script>
+<script src="js/post-books.js?v=d9b23437b2"></script>
+<script src="js/post-office.js?v=d9b23437b2"></script>
+<script src="js/post-boss.js?v=d9b23437b2"></script>
+<script src="js/voucher.js?v=d9b23437b2"></script>
+<script src="js/history.js?v=d9b23437b2"></script>
+<script src="js/post-report.js?v=d9b23437b2"></script>
+<script src="js/guide.js?v=d9b23437b2"></script>
+<script src="js/back.js?v=d9b23437b2"></script>
+<script src="js/boot.js?v=d9b23437b2"></script>
 </body>
 </html>

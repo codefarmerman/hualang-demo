@@ -11,7 +11,7 @@ const qr=seed=>{let h=0;for(const ch of seed)h=(h*31+ch.charCodeAt(0))>>>0;const
 const stamp=t=>`${Y.iso(t)} ${Y.hm(t)}`,kg=n=>(Math.round(n*100)/100).toLocaleString('zh-CN',{maximumFractionDigits:2}),left='style="text-align:left"';
 const box=(l,g,none='')=>`<div>${l}${g?(Y.sigPic(g)?`<img src="${Y.sigPic(g)}" alt="${safe(g.n)}的签名">`:g.print?'<div class="flag">按手印，照片存档<br>没有手写签名</div>':`<div class="hand">${safe(g.n)}</div>`)+`${safe(g.n)}${Y.sigPic(g)&&!g.at?'（示例）':''} ${g.t?stamp(g.t).slice(5):''}`:`<div class="flag">${none}</div>`}</div>`;
 const frame=(id,h,mid,at,table,signs)=>`<h4>${Y.entFull()} ${h}</h4><div class="m"><span>单号 ${id}</span>${mid.map(x=>`<span>${x}</span>`).join('')}<span>${at}</span></div><table>${table}</table><div class="sg">${signs.join('')}<div class="gap"></div></div><div class="qr">${qr(id)}<br>扫码查看原始记录（示意）</div>`;
-const ded=t=>t.pct?`${f1(t.pct)}%（${f1(t.cut)} 斤）`:t.cut?`${f1(t.cut)} 斤`:'无',WAIT='待厂长签字';
+const ded=t=>t.pct&&!t.byJin?`${f1(t.pct)}%（${f1(t.cut)} 斤）`:t.cut?`${f1(t.cut)} 斤`:'无',WAIT='待厂长签字';
 const V={
  qg:t=>{const s=F.sel(t.sid),b=Y.seeBuy(),a=F.amt(t);return frame(t.id,'青果收购结算单',[`磅单号 ${t.no}`],stamp(t.at),
   `<tr><th>卖货人</th><td>${s.name}（${s.type==='A'?'农户本人':'收购商'}）</td><th>身份证</th><td>${s.idno}</td><th>地块</th><td>${s.plot||'收购商'}</td></tr>

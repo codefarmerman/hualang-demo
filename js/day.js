@@ -4,7 +4,7 @@ const Y=self.yard,{$,app,still,T,DO,VIEW,set,say,show,view,buzz,open,close,move,
 let on=Y.today(),pick=null,why=''; // on：正在看哪一天。页面开着过了零点，收的仍然是这一天
 const isNow=()=>on===Y.today(),range=g=>no7(g.from)+(g.to>g.from?` 到 ${no7(g.to)}`:''),D=()=>isNow()?'今天':Y.dayName(on);
 const unsignedOf=d=>Y.cars().filter(c=>c.st==='unsigned'&&c.t.d===d),carsOf=d=>d===Y.today()?Y.onsite().filter(c=>c.st!=='unsigned'||c.t.d===d):unsignedOf(d);
-const todo=d=>[...carsOf(d).map(c=>({c})),...F.gaps(d).map(g=>({g}))],unpriced=d=>F.unpriced().filter(t=>t.d===d),count=(d=on)=>todo(d).length+unpriced(d).length;
+const todo=d=>[...carsOf(d).map(c=>({c})),...F.gaps(d).map(g=>({g}))],unpriced=d=>F.unpriced().filter(t=>t.d===d),count=(d=on)=>todo(d).length+(unpriced(d).length?1:0); // 价一天定一次，几车没价都只算一件事
 const unpaid=d=>new Set(F.tickets(d).filter(t=>t.price&&!F.isPaid(t)).map(t=>t.name)).size,voids=d=>s().voids.filter(v=>v.d===d);
 const waiting=d=>F.waiting().filter(t=>t.d<=d).length,dryAt=(st,d)=>s().dry.filter(x=>x.st===st&&Y.iso(x.at)<=d).length,docs=d=>F.unsigned().filter(([,x])=>Y.iso(x.rat||x.at)<=d).length;
 const noInv=d=>s().pays.filter(b=>b.d===d&&b.st==='paid'&&!b.inv).length,odd=d=>s().pays.filter(b=>b.d===d&&b.st==='check').length,paid=d=>s().pays.filter(b=>b.d===d&&b.st==='paid').length;
@@ -29,7 +29,7 @@ const list=()=>{const y=todo(on),p=unpriced(on),onScale=Y.car().st==='read'?Y.ca
  $('#jobs').innerHTML=(late.length?`<div class="grp"><h3 aria-level="2">前面还没收工</h3><ul class="duty">${late.map(d=>`<li><button type="button" class="job" data-late="${d}"><div><b>${Y.dayName(d)}</b><p>${count(d)?`还有 ${count(d)} 件事要先办`:'可以收工了'}</p></div><em>去收工</em></button></li>`).join('')}</ul></div>`:'')
  +(stale()?`<p class="note">第 ${packs().length} 版附件包过期了：收工以后又有变化。办完再收一次工，生成第 ${packs().length+1} 版，旧的留着备查。</p>`:'')
  +(y.length?`<div class="grp"><h3 aria-level="2">${canCar()?'您来办':'要先办完'}</h3><ul class="duty">${y.map(row).join('')}</ul></div>`:'')
- +(p.length?`<div class="grp" id="boss"><h3 aria-level="2">等厂长定价</h3><ul>${p.map(t=>`<li><div>${t.name}<p>磅单 ${t.no}</p></div><div class="r">${f1(t.jin)}<small>斤</small></div></li>`).join('')}</ul><button type="button" class="lnk" data-a="toPrice">去定价</button></div>`:'')
+ +(p.length?`<div class="grp" id="boss"><h3 aria-level="2">等厂长定价</h3><ul><li><div>${D()}的收购价<p>${p.length} 车在等</p></div><div class="r">${f1(F.sum(p,t=>t.jin))}<small>斤</small></div></li></ul><button type="button" class="lnk" data-a="toPrice">去定价</button></div>`:'')
  +(rest?`<div class="grp"><h3 aria-level="2">不拦收工</h3><ul class="soft">${rest}</ul></div>`:'')
  +(voids(on).length?`<div class="grp"><h3 aria-level="2">已登记作废</h3><ul>${voids(on).map(v=>`<li><div>${range(v)}<p>${v.name?`${v.name}，`:''}${v.why}，${Y.ago(v.at)}${v.name?'作废':'登记'}</p></div>${canShut()&&!v.name?`<button type="button" class="lnk" data-unvoid="${v.from}">撤销</button>`:''}</li>`).join('')}</ul></div>`:'')};
 const paper=()=>{const k=last(),n=packs().length,row=(a,b,v,u,f)=>`<div><dt>${a}</dt><dd class="why${f?' flag':''}">${b}</dd><dd class="v">${v}<small>${u}</small></dd></div>`;
@@ -37,11 +37,11 @@ const paper=()=>{const k=last(),n=packs().length,row=(a,b,v,u,f)=>`<div><dt>${a}
  $('#pcalc').innerHTML=row('结算重量','',f1(k.jin),'斤')+row('过磅确认单','都签过字',k.n,'张')+row('作废磅单',k.voids?'原因已写':'没有缺号',k.voids,'张')+row('已付批次','',k.paid,'笔')+row('没付款',k.unpaid?'封面标红':'',k.unpaid,'人',k.unpaid)+row('回单不符',k.odd?'封面标红':'',k.odd,'笔',k.odd);
  $('#pold').textContent=n>1?`前面 ${n-1} 版留着备查：${packs().slice(0,-1).map((p,i)=>`第 ${i+1} 版 ${Y.ago(p.at)}`).join('，')}。`:''};
 const title=now=>{const n=count(),m=todo(on).length;say(...(shut()?[`${D()}收工了`,`<span>${last().by}${Y.ago(last().at)}收工</span>`]:!n?[`${D()}可以收工了`,`<span>剩下的不拦，${isNow()?'明天接着办':'接着办就行'}</span>`]:m?[`${isNow()?'':D()}还有 ${n} 件事`,'<span>办完才能收工</span>']:['等厂长定价','<span>别的都办完了</span>']),now)};
-// 底下的按钮直接去办第一件；只剩定价时，指给他看还差哪几车
+// 底下的按钮直接去办第一件；只剩定价时，指给他看还差哪天的价
 // 磅上一次只能停一辆：有车在磅上就先办它，哪怕翻看的是前一天
 const first=()=>{const y=todo(on).filter(x=>x.g||canCar()),r=Y.onsite().find(c=>c.st==='read');return r&&y.some(x=>x.c)?{c:r}:y[0]};
 const next=()=>{const t=first();return t?`<button class="btn go" data-a="dayNext">${t.c?`先办${t.c.s.name}这车`:`说明 ${no7(t.g.from)}`}</button>`:unpriced(on).length?'<button class="btn go todo" data-a="dayBoss">厂长定完价才能收工</button>':'<button class="btn go todo" data-a="dayCars">等地磅员办完这几车</button>'};
-const dock=()=>{app.dataset.dock='day';const n=count();$('#dock').innerHTML=shut()||!canShut()?`<button class="btn go" data-a="dayHome">回首页</button>`:n?next():`<button class="btn go" data-a="shutDay">${packs().length?'重新收工':'收工'}</button>`};
+const dock=()=>{app.dataset.dock='day';const n=count();$('#dock').innerHTML=shut()||!canShut()?`<button class="btn go" data-a="dayHome">${from&&from[0]!==Y.me().home?'返回':'回首页'}</button>`:n?next():`<button class="btn go" data-a="shutDay">${packs().length?'重新收工':'收工'}</button>`};
 const tabs=()=>{const ds=openDays(),e=$('#days');e.hidden=ds.length<2;e.innerHTML=e.hidden?'':ds.map(d=>`<button type="button" data-day="${d}" aria-pressed="${d===on}">${Y.dayName(d)}</button>`).join('')};
 const face=now=>{const x=shut();tabs();$('#jobs').hidden=x;$('#pack').hidden=!x;x?paper():list();title(now);dock();tally()};
 // 首页那一行，和灯要不要关
@@ -52,16 +52,17 @@ for(const k of['done','gone']){const f=VIEW[k];VIEW[k]=c=>shut(Y.today())?['今�
 // 离开首页去别的屏。未成交离场的车是往外退的，先藏起来，别让它倒穿过地磅
 Y.visit=async(v,to)=>{if(Y.car().st==='gone'&&T.s<14){await Y.fade(true);T.s=18;await Promise.all([view(v),move({s:18,c:1,dip:0,...to},480)]);return Y.fade(false)}
  await Promise.all([view(v),move({...Y.spot(Y.car()),dip:0,...to},480)])};
-const enter=hold(async d=>{on=d;app.dataset.dock='';$('#dock').innerHTML='';Y.toYard();face();if(Y.car().st!=='read')show(0); // 车不在磅上了，屏上归零
+// 从哪一页点进来的，返回就回哪一页；地磅员回地磅首页
+let from=null;const enter=hold(async d=>{if(app.dataset.view!=='day')from=app.dataset.view==='post'&&!Y.is('scale')?Y.ui.here():null;on=d;app.dataset.dock='';$('#dock').innerHTML='';Y.toYard();face();if(Y.car().st!=='read')show(0); // 车不在磅上了，屏上归零
  await Y.visit('day',{z:1})});
 DO.closing=()=>enter(Y.today());DO.closingLate=()=>enter(lateDays()[0]||Y.today());
 const home=hold(async()=>{const c=Y.car();app.dataset.dock='';set(c.st);await Promise.all([view('home'),move({...Y.spot(c),z:0,dip:0},480)])});
-Y.yardHome=home;DO.dayHome=()=>Y.is('scale')?home():Y.goHome();Y.onBack('day',()=>DO.dayHome());
+Y.yardHome=home;DO.dayHome=()=>Y.is('scale')?home():from?Y.ui.go(from[0],from[1],true):Y.goHome();Y.onBack('day',()=>DO.dayHome());
 // 去办这辆车：没过磅的回首页，录了一半的接着录，没签字的直接签
 const go=hold(async c=>{app.dataset.dock='';$('#dock').innerHTML='';if(c!==Y.car())await Y.change(c,true);if(c.st==='unload')return DO.resume();if(c.st==='unsigned')return DO.sign();await home()});
 const point=b=>{if(!b)return;b.scrollIntoView({block:'center',behavior:still?'auto':'smooth'});b.classList.remove('need');void b.offsetWidth;b.classList.add('need');b.querySelector('button:not([disabled])')?.focus({preventScroll:true})};
 DO.dayBoss=()=>point($('#boss'));DO.dayCars=()=>point($('#jobs .duty'));
-DO.toPrice=()=>Y.is('boss')?Y.post('price',{p:{}}):open('定价由郑文海来办','只有厂长能定价。要接着演示，可以换成厂长的账号，定完再换回来收工。','',[['alt','close','知道了'],['go','asBoss','换成厂长']]);
+DO.toPrice=()=>Y.is('boss')?Y.post('price',{p:{}}):open('定价由郑文海来办','只有厂长能定价。要接着演示，可以换成厂长，定完再换回来收工。','',[['alt','close','知道了'],['go','asBoss','换成厂长']]);
 DO.asBoss=()=>{close();Y.as('boss',()=>Y.post('price',{p:{}}))};
 // 收工后按钮马上换了用处，停半秒多再接受点击，免得连点误触
 DO.shutDay=hold(async()=>{if(count()||shut()||!canShut())return;const ts=F.tickets(on),p=Y.me(),who=p.k==='all'?Y.people.scale.n:p.n,k={n:ts.length,jin:F.d1(F.sum(ts,t=>t.jin)),voids:F.sum(voids(on),v=>v.to-v.from+1),paid:paid(on),unpaid:unpaid(on),odd:odd(on),mark:mark(on),at:Date.now(),by:who};F.up({packs:{...s().packs,[on]:[...packs(),k]}});buzz();face();$('#day').classList.add('stamped');scrollTo({top:0,behavior:still?'auto':'smooth'});$('#dock .go').focus({preventScroll:true});setTimeout(()=>$('#day').classList.remove('stamped'),1400);await new Promise(r=>setTimeout(r,still?0:700))});

@@ -39,8 +39,11 @@ const late=(p,ms)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(Error('
 // 同时开着两个页面：每开一次有自己的记号 me，存的时候注明是接着谁写的（base）。
 // 别的页面已经接手写过，这一页就不能再写，只能载入最新的。
 const me=`${Date.now().toString(36)}${Math.random().toString(36).slice(2,8)}`,after=k=>'after:'+k;let base='none',behind=false,talk=null;
+// 登录的是谁、路线走到第几步，只是这个窗口在看什么，不算办了事：单独存一份（LOOK），不惊动别的窗口
+const LOOK='look',LOOKS=['who','tour'],split=(S,on)=>Object.fromEntries(Object.entries(S).filter(([k])=>LOOKS.includes(k)===on));
 // again：上一次还没写完又写，先看看现在存的还是不是自己的
-const put=(now,again)=>{const from=base;base=me;return act('readwrite',s=>{if(again){const q=s.get(KEY);q.onsuccess=()=>{if(q.result?.me===me)s.put({...now,me},KEY)};return q}s.add(me,after(from));if(from===me)s.delete(after(me));return s.put({...now,me},KEY)}).then(()=>talk?.postMessage(me))};
+const putLook=(s,now)=>s.put({...now,S:split(now.S,true)},LOOK);
+const put=(now,again)=>{const from=base;base=me;return act('readwrite',s=>{if(again){const q=s.get(KEY);q.onsuccess=()=>{if(q.result?.me===me){putLook(s,now);s.put({...now,me},KEY)}};return q}s.add(me,after(from));if(from===me)s.delete(after(me));putLook(s,now);return s.put({...now,me},KEY)}).then(()=>talk?.postMessage(me))};
 // 载入以后账号还是这一页原来的，只换数据
 const reload=()=>{try{sessionStorage.setItem(NAME,JSON.stringify(parts.who.get()))}catch{}location.reload()};
 const yieldTo=()=>{if(behind)return;behind=true;Y.toast('别的窗口里有新的进度，点一下页面就载入。')};
@@ -49,10 +52,13 @@ for(const [on,e] of[[window,'focus'],[document,'visibilitychange'],[document,'po
 // day0：这份数据从哪天开始；last：最后一次动手是什么时候。开着过了零点接着用，第二天的活也留得住
 let day0=iso(),last=Date.now();
 // 只是点一下、什么都没改的不写，免得别的窗口白白重新载入；收不到通知的浏览器借这一下看看别的窗口写过没有
-let kept='';const all=()=>Object.fromEntries(Object.entries(parts).map(([k,p])=>[k,p.get()])),mark=S=>day0+JSON.stringify(S);Y.mark=()=>{kept=mark(all())};
+// stale：存着的那份不能用（换了版本、换了天、读不出来），头一次就整份重写
+// writing：整份的有几个还没写完；只写 LOOK 的不算
+let kept='',seen='',stale=false,writing=0;const all=()=>Object.fromEntries(Object.entries(parts).map(([k,p])=>[k,p.get()])),mark=S=>day0+JSON.stringify(split(S,false)),look=S=>JSON.stringify(split(S,true));Y.mark=()=>{const S=all();kept=mark(S);seen=look(S)};
 const peek=()=>talk||act('readonly',s=>s.get(KEY)).then(w=>{if(!busy&&(w?.me||'none')!==base)yieldTo()}).catch(e=>console.warn('看不到别的窗口存的进度',e));
-const flush=force=>{clearTimeout(timer);timer=0;if(force&&busy&&talk)rush();if(!db||off||behind||!dirty||(busy&&!force))return;dirty=false;const S=all(),sign=mark(S),again=busy;if(sign===kept){if(!busy)root.dataset.saving='0';peek();return}kept=sign;busy=true;const now={v:VER,day0,last,S},done=put(now,again);if(again)tx=null;else if(safe||(force&&talk))rush();
- done.catch(e=>{if(e?.name==='ConstraintError')return yieldTo();console.warn('进度没存上',e);db=null;Y.toast(NOROOM)}).then(()=>{busy=false;if(dirty)return flush();root.dataset.saving='0'})};
+const flush=force=>{clearTimeout(timer);timer=0;if(force&&busy&&talk)rush();if(!db||off||behind||!dirty||(busy&&!force))return;dirty=false;const S=all(),sign=mark(S),eye=look(S),again=writing>0,same=sign===kept,only=same&&!stale;if(same&&eye===seen){if(!busy)root.dataset.saving='0';peek();return}kept=sign;seen=eye;busy=true;
+ const now={v:VER,day0,last,S},done=only?act('readwrite',s=>putLook(s,now),1):put(now,again);stale=false;if(!only)writing++;if(only||again)tx=null;else if(safe||(force&&talk))rush();
+ done.catch(e=>{if(e?.name==='ConstraintError')return yieldTo();console.warn('进度没存上',e);db=null;Y.toast(NOROOM)}).then(()=>{busy=false;if(only)peek();else writing--;if(dirty)return flush();root.dataset.saving='0'})};
 // 打开时的摆放不算动过，不写；写一次就等于告诉别的窗口“这边更新了”
 Y.save=()=>{if(!db||off||behind||root.dataset.ready!=='1')return;root.dataset.saving='1';dirty=true;timer||=setTimeout(flush,0)};
 Y.canSave=()=>!!db;
@@ -60,16 +66,18 @@ let hush=0;Y.toast=msg=>{const t=document.querySelector('#toast');t.textContent=
 Y.day0=()=>day0;
 Y.forget=()=>{day0=iso();last=Date.now();Y.save()};
 // 读回上次的进度。返回要告诉用户的话；没有存过就返回空
-Y.restore=async()=>{let was,who=null;try{who=JSON.parse(sessionStorage.getItem(NAME));sessionStorage.removeItem(NAME)}catch{}
- try{db=await late(open(),1500);db.onversionchange=()=>{db?.close();db=null};probe();was=await late(act('readonly',s=>s.get(KEY)),1500)}catch(e){console.warn('进度存不了',e);db=null;return NOROOM}
- if(!was?.S)return '';
- base=was.me||'none';
+Y.restore=async()=>{let was,eye,who=null;try{who=JSON.parse(sessionStorage.getItem(NAME));sessionStorage.removeItem(NAME)}catch{}
+ try{db=await late(open(),1500);db.onversionchange=()=>{db?.close();db=null};probe();was=await late(act('readonly',s=>s.get(KEY)),1500);eye=await late(act('readonly',s=>s.get(LOOK)),1500)}catch(e){console.warn('进度存不了',e);db=null;return NOROOM}
+ // 只换过账号、走过路线，还没办过事：只有 LOOK 那一份
+ base=was?.me||'none';if(!was?.S)was=eye;if(!was?.S)return '';stale=true;
  // 旧版演示页存的是另一种格式，版本对不上就不用
  if(was.v!==VER)return '演示页更新过，已经换成新的初始数据。';
- if(iso(was.last)>iso())return '设备的日期往回调过，已经换成今天的初始数据。';
+ // 办完事又只看了看的，按最后看的时候算
+ const end=Math.max(was.last,eye?.v===VER?eye.last:0);
+ if(iso(end)>iso())return '设备的日期往回调过，已经换成今天的初始数据。';
  // 过了零点还在接着办的不算换了一天：昨天没办完的活、没收的工都要留着
- if(iso(was.last)!==iso()&&Date.now()-was.last>REST)return '换了一天，已经换成今天的初始数据。';
- try{if(who)was.S.who=who;for(const k in parts)if(k in was.S)parts[k].set(structuredClone(was.S[k]));day0=was.day0;last=was.last;return who?'已经载入别的窗口里的最新进度。':'接着上次的进度。'}catch(e){console.warn('进度读不回来',e);off=true;Y.fresh();off=false;return '上次的进度读不出来，已经换成初始数据。'}};
+ if(iso(end)!==iso()&&Date.now()-end>REST)return '换了一天，已经换成今天的初始数据。';
+ try{const S={...was.S,...eye?.S,...(who?{who}:{})};for(const k in parts)if(k in S)parts[k].set(structuredClone(S[k]));day0=was.day0;last=end;Y.kept=true;stale=false;return who?'已经载入别的窗口里的最新进度。':'接着上次的进度。'}catch(e){console.warn('进度读不回来',e);off=true;Y.fresh();off=false;return '上次的进度读不出来，已经换成初始数据。'}};
 for(const e of['click','input','change','pointerup'])document.addEventListener(e,()=>{if(root.dataset.ready!=='1')return;last=Math.max(last,Date.now());Y.save()});
 addEventListener('pagehide',()=>flush(true));document.addEventListener('visibilitychange',()=>{if(document.hidden)flush(true)});
 }

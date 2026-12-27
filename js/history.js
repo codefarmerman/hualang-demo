@@ -11,8 +11,8 @@ const add=(o,k,v)=>{o[k]=(o[k]||0)+v},who=(x,sid,jin,amt)=>{const e=x.sellers[si
 const first=()=>`${+Y.day0().slice(0,4)-2}-0${SEASON}-01`,memo={};
 const past=()=>{const e=Y.me().ent,day0=Y.day0(),id=e+day0,was=memo[id],{dry,ships}=F.s();if(was?.dry===dry&&was.ships===ships)return was.out;const pool=e?[6,2,6,3]:[1,2,3,4,5,1],out=[],near=shift(day0,-30);
  for(let d=first();d<day0;d=shift(d,1)){const r=rnd(`S${e+1}${d}`),mo=+d.slice(5,7),lv=LEVEL[mo]||0,n=lv&&(r()>.06||shift(d,1)===day0)?Math.max(1,Math.round((e?3:6.5)*lv*(.6+r()*.8))):0,x={...blank(d),n,au:Math.min(5,n),bad:n&&r()<.03?1:0,gap:n&&r()<.05?1:0};
-  const base=PRICE[Math.min(2,season(day0)-season(d))]*(DRIFT[mo]||1)*(.95+r()*.1);
-  for(let i=0;i<n;i++){const s=sel(pool[Math.floor(r()*pool.length)]),jin=Math.round(SIZE[s.id]*(.75+r()*.5)),p=cents(base+(s.type==='B'?.5:0)+(r()-.5)*.6),amt=cents(jin*p);
+  const p=Math.round(PRICE[Math.min(2,season(day0)-season(d))]*(DRIFT[mo]||1)*(.95+r()*.1)*10)/10; // 一天一个价
+  for(let i=0;i<n;i++){const s=sel(pool[Math.floor(r()*pool.length)]),jin=Math.round(SIZE[s.id]*(.75+r()*.5)),amt=cents(jin*p);r(); // 空取一个数，来货量和以前一样
    x.jin+=jin;x.pj+=jin;x.amt=cents(x.amt+amt);x.mn=x.mn?Math.min(x.mn,p):p;x.mx=Math.max(x.mx,p);who(x,s.id,jin,amt);
    const k=s.type==='A'?'farm':r()<.8?'btk':d>=near?'bwait':'bno';x[k]=cents(x[k]+amt);if(r()<.12)x.pre++;if(r()<.05)x.thumb++}
   out.push(x)}
@@ -23,14 +23,16 @@ const past=()=>{const e=Y.me().ent,day0=Y.day0(),id=e+day0,was=memo[id],{dry,shi
  const floor=end,gen=out.filter(x=>!x.doc),N=gen.length;let st=floor;gen.forEach((x,i)=>{const g=i>3?gen[i-4].jin:0;x.load=g;x.dry=Math.round(g*(.24+rnd(`S${e+1}y${x.d}`)()*.025));st+=x.dry;
   if((N-1-i)%7===0&&st>floor){const o=st-floor;st=floor;x.out=o;x.sold=Math.round(o*.99);x.cust[CUST[Math.floor(i/7)%2]]=x.sold;for(const c in SHARE)x.gr[c]=x.sold*SHARE[c]}x.stock=st});
  memo[id]={dry,ships,out};return out};
-const live=d=>{const x=blank(d),s=F.s(),on=t=>iso(t)===d;for(const t of F.received(d)){const a=t.price?F.amt(t):0;x.n++;x.jin+=t.jin;if(t.preset)x.pre++;if(t.sig?.print)x.thumb++;who(x,t.sid,t.jin,a);if(!t.price)continue;
-  x.pj+=t.jin;x.amt=cents(x.amt+a);x.mn=x.mn?Math.min(x.mn,t.price):t.price;x.mx=Math.max(x.mx,t.price);const b=s.pays.find(b=>b.id===t.batch),k=t.type==='A'?'farm':b?.inv?'btk':'bwait';x[k]=cents(x[k]+a);if(!F.isPaid(t))x.unpaid=cents(x.unpaid+a)}
- const res=Object.values(Y.audit(d).res);x.au=res.length;x.bad=res.filter(r=>r.r==='bad').length;x.gap=F.gaps(d).length+s.voids.filter(v=>v.d===d&&!v.name).length;
+const buy=(x,d)=>{const s=F.s();for(const t of F.received(d)){const a=t.price?F.amt(t):0;x.n++;x.jin+=t.jin;if(t.preset)x.pre++;if(t.sig?.print)x.thumb++;who(x,t.sid,t.jin,a);if(!t.price)continue;
+  x.pj+=t.jin;x.amt=cents(x.amt+a);x.mn=x.mn?Math.min(x.mn,t.price):t.price;x.mx=Math.max(x.mx,t.price);const b=s.pays.find(b=>b.id===t.batch),k=t.type==='A'?'farm':b?.inv?'btk':'bwait';x[k]=cents(x[k]+a);if(!F.isPaid(t))x.unpaid=cents(x.unpaid+a)}return x};
+// 有真单据的日子，抽查和缺号也按真的记录算
+const checks=(x,d)=>{const res=Object.values(Y.audit(d).res);return Object.assign(x,{au:res.length,bad:res.filter(r=>r.r==='bad').length,gap:F.gaps(d).length+F.s().voids.filter(v=>v.d===d&&!v.name).length})};
+const live=d=>{const x=checks(buy(blank(d),d),d),s=F.s(),on=t=>iso(t)===d;
  for(const o of s.dry.filter(o=>on(o.at))){x.dry+=o.jin;x.load+=o.load}
  sales(x,d);x.out=F.dryDay(d).out;x.stock=F.dryDay(d).end;return x};
 // 以前验收的销售按现在的单据算，更正过扣重的也跟着变
 const sales=(x,d)=>{const ok=F.s().ships.filter(o=>o.st==='ok'&&iso(o.okAt)===d);for(const o of ok){x.sold+=F.netOf(o);add(x.cust,o.cust,F.netOf(o))}for(const g of F.byGrade(ok))add(x.gr,g.c,g.jin);return x};
-const days=()=>{const out=past().map(x=>x.doc?sales({...x,cust:{},gr:{}},x.d):x);for(let d=Y.day0();d<=Y.today();d=shift(d,1))out.push(live(d));return out};
+const days=()=>{const real=new Set(F.s().tickets.map(t=>t.d)),NEW=(({n,jin,amt,pj,mn,mx,farm,btk,bno,bwait,pre,thumb,bad,gap,unpaid})=>({n,jin,amt,pj,mn,mx,farm,btk,bno,bwait,pre,thumb,bad,gap,unpaid}))(blank('')),out=past().map(x=>{const y=x.doc?sales({...x,cust:{},gr:{}},x.d):x;return real.has(x.d)?checks(buy({...y,...NEW,sellers:{}},x.d),x.d):y});for(let d=Y.day0();d<=Y.today();d=shift(d,1))out.push(live(d));return out};
 const total=xs=>{const t=blank('');for(const x of xs){for(const k of['n','jin','amt','pj','farm','btk','bno','bwait','pre','thumb','au','bad','gap','unpaid','load','dry','out','sold'])t[k]+=x[k];if(x.mn)t.mn=t.mn?Math.min(t.mn,x.mn):x.mn;t.mx=Math.max(t.mx,x.mx);for(const k in x.sellers)who(t,k,x.sellers[k].jin,x.sellers[k].amt);for(const k in x.cust)add(t.cust,k,x.cust[k]);for(const k in x.gr)add(t.gr,k,x.gr[k])}
  t.stock=xs.at(-1)?.stock||0;t.avg=t.pj?t.amt/t.pj:0;return t};
 Y.history={SEASON,first,days,total};

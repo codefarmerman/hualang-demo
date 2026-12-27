@@ -27,9 +27,12 @@ const PDF = { name: 'r.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%
 const ready = page => page.waitForFunction(() => document.documentElement.dataset.ready === '1' && self.yard.idle());
 // 进度写完才算保存好，测试里关页面之前等一下
 const saved = page => page.waitForFunction(() => document.documentElement.dataset.saving === '0');
-const open = async (page, at = cst(TODAY, '22:30'), motion = 'reduce') => {
+// 第一次打开会出说明卡片；其余测试都当成“已经看过”，要测卡片本身的传 intro
+const seen = page => page.addInitScript(() => { try { localStorage.setItem('yard-intro', '1'); } catch {} });
+const open = async (page, at = cst(TODAY, '22:30'), motion = 'reduce', intro = false) => {
   await page.emulateMedia({ reducedMotion: motion });
   await page.clock.install({ time: new Date(at) });
+  if (!intro) await seen(page);
   await page.goto(PAGE);
   await ready(page);
 };
@@ -60,7 +63,6 @@ const as = async (page, k, e = 0) => {
     await idle(page);
   }
   await tap(page, '#me');
-  await sheet(page, '换账号');
   await tap(page, `#ents [data-ent="${e}"]`);
   await tap(page, `[data-man="${k}"]`);
 };
@@ -124,12 +126,15 @@ const sign = async page => {
 };
 
 // ---- 其他岗位 ----
-const price = async (page, name, v) => {
+// 收购价一天一个：厂长填一次，当天的车都按它算
+const price = async (page, v) => {
   await as(page, 'boss', await page.evaluate(() => self.yard.me().ent));
   await job(page, '收购定价');
-  await page.getByLabel(`${name}的单价`).first().fill(String(v));
+  await page.getByLabel('今天的收购价').fill(String(v));
   await dock(page, '定价');
 };
+// 把还没定价的日子都定上价
+const priceAll = (page, v = 18) => led(page, (F, v) => { for (const d of new Set(F.unpriced().map(t => t.d))) F.setPrice(d, v); }, v);
 const order = async (page, cust, items) => {
   await dock(page, '开销售单');
   await fill(page, '#f-cust', cust);
@@ -161,4 +166,4 @@ const shipOff = async page => {
   await expect(h1(page)).toHaveText('可以发车了');
 };
 
-module.exports = { test, expect, PAGE, TODAY, PNG, BROKEN, PDF, cst, ready, saved, open, idle, beat, tap, dock, sheet, job, fill, h1, sub, main, num, as, led, stock, book, draw, dot, arrive, toForm, tare, weigh, sign, price, order, loadUp, shipOff };
+module.exports = { test, expect, PAGE, TODAY, PNG, BROKEN, PDF, cst, ready, saved, seen, open, idle, beat, tap, dock, sheet, job, fill, h1, sub, main, num, as, led, stock, book, draw, dot, arrive, toForm, tare, weigh, sign, price, priceAll, order, loadUp, shipOff };

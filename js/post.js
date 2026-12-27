@@ -19,11 +19,11 @@ const job=(cmd,b,p,em,face='')=>`<li><button type="button" class="job" data-do="
 // 留痕：最近十条
 const logs=(h,ks)=>grp(h,F.s().log.filter(x=>ks.includes(x.k)).slice(0,10).map(x=>line(x.k,x.id?`${x.x}，单号 ${F.sn(x.id)}`:x.x,Y.ago(x.at))).join(''),'flowlog');
 const line=(b,p,r,u='',hot)=>`<li><div>${b}<p>${p}</p></div><div class="r">${r}${u?`<small>${u}</small>`:''}${hot?`<p class="hot">${hot}</p>`:''}</div></li>`;
-const field=(k,label,small,unit,ph='',max=9)=>`<div class="ln" data-w="${k}"><label for="f-${k}">${label}${small?`<small>${small}</small>`:''}</label><div class="num${max>9?' lng':''}"><input id="f-${k}" data-f="${k}" inputmode="decimal" autocomplete="off" maxlength="${max}" value="${safe(D[k]??'')}" placeholder="${ph}"><small>${unit}</small></div></div>`;
-const word=(k,label,max=20)=>`<div class="fld" data-w="${k}"><label for="f-${k}">${label}</label><input id="f-${k}" data-f="${k}" maxlength="${max}" autocomplete="off" value="${safe(D[k]??'')}"></div>`;
+const field=(k,label,small,unit,ph='',max=9)=>`<div class="ln" data-w="${k}"><label for="f-${k}">${label}${small?`<small>${small}</small>`:''}</label><div class="num${max>9?' lng':''}${ph.startsWith('填')||ph==='0'?' box':''}"><input id="f-${k}" data-f="${k}" inputmode="decimal" autocomplete="off" maxlength="${max}" value="${safe(D[k]??'')}" placeholder="${ph}"><small>${unit}</small></div></div>`;
+const word=(k,label,max=20,mode='')=>`<div class="fld" data-w="${k}"><label for="f-${k}">${label}</label><input id="f-${k}" data-f="${k}" maxlength="${max}"${mode?` inputmode="${mode}"`:''} autocomplete="off" value="${safe(D[k]??'')}"></div>`;
 const CAM='<svg viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 9.500h5l2-3.500h8l2 3.500h5v14H4z"/><circle cx="15" cy="16" r="4.600"/></svg>';
 const face=p=>p==='pdf'?'<b class="pdf">PDF</b>':p?`<img src="${p}" alt="">`:CAM;
-const pic=(name,pdf)=>`<div class="pic" data-w="photo"><div class="fr">${face(D.photo)}</div><div><p>${D.photo?`${name}${D.photo==='pdf'?'已选':'已拍'}`:`拍${name}`}</p><div class="do"><input type="file" accept="image/*${pdf?',application/pdf':''}" id="f-photo" data-what="${name}"><label class="lnk" for="f-photo">${D.photo?'重拍':'拍照'}</label>${D.photo?'':'<button type="button" class="lnk" data-do="sample">用示例照片</button>'}</div></div></div>`;
+const pic=(name,pdf)=>`<div class="pic" data-w="photo"><label class="fr" for="f-photo">${face(D.photo==='sample'?PAGE[cur].photo(D):D.photo)}</label><div><p>${D.photo?`${name}${D.photo==='pdf'?'已选':'已拍'}`:`拍${name}`}</p><div class="do"><input type="file" accept="image/*${pdf?',application/pdf':''}" id="f-photo" data-what="${name}"><label class="lnk" for="f-photo">${D.photo?'重拍':'拍照'}</label>${D.photo?'':'<button type="button" class="lnk" data-do="sample">用示例照片</button>'}</div></div></div>`;
 // 示例照片：一张画出来的单子，写明“示例”
 const shot=(h,rows)=>'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 416 304"><rect width="416" height="304" fill="#8b867b"/><g transform="rotate(-3 208 152)" font-family="sans-serif"><rect x="58" y="16" width="300" height="272" fill="#fbfaf5"/><text x="208" y="54" font-size="23" font-weight="700" text-anchor="middle" fill="#a33b2f">${h}（示例）</text>${rows.map(([a,b],i)=>`<path d="M78 ${76+i*44}h260" stroke="#d9a79f"/><text x="80" y="${106+i*44}" font-size="20" fill="#50544f">${a}</text><text x="336" y="${106+i*44}" font-size="22" font-weight="700" text-anchor="end" fill="#171a19">${b}</text>`).join('')}</g></svg>`);
 const paper=(h,no,big,unit,rows,signs,extra='')=>`<div class="paper"><div class="pt"><h2>${h}</h2><span>${no}</span></div>${big?`<p class="big${String(big).length>10?' xlong':String(big).length>7?' long':''}"><b>${big}</b><span>${unit}</span></p>`:''}<dl class="calc">${rows.map(([a,b,v,u,f])=>`<div><dt>${a}</dt><dd class="why${f?' flag':''}">${b}</dd><dd class="v">${v}${u?`<small>${u}</small>`:''}</dd></div>`).join('')}</dl>${extra}${signs.map(([l,g])=>`<div class="ws">${g?Y.sigRow(g,l):`<span>${l}</span><b></b><i class="none">还没签</i>`}</div>`).join('')}</div>`;
@@ -51,7 +51,7 @@ const draw=(now,auto)=>{const had=document.activeElement,mine=box.contains(had)|
  const d=look?[['go','@up',D.back?'返回':'回首页']]:v.dock||[];$('#dock').innerHTML=(v.sum&&!look?`<div class="sumup">${v.sum}</div>`:'')+d.map(btn).join('');
  // 底下的按钮换了用处，先停一下再接受点按，免得连点落到新按钮上
  const k=d.map(x=>x[1]).join();if(k!==acts)quiet=performance.now()+380;acts=k;
- $('#back').hidden=isHome();$('#me').hidden=!isHome();stage();PAGE[cur].after?.(D);Y.guide?.();if(mine&&!had.isConnected){(box.querySelector(mine)||$('#dock').querySelector(mine))?.focus({preventScroll:true});Y.refocus()}if(!auto)Y.save()};
+ $('#back').hidden=isHome();Y.meOn(isHome());stage();PAGE[cur].after?.(D);Y.guide?.();if(mine&&!had.isConnected){(box.querySelector(mine)||$('#dock').querySelector(mine))?.focus({preventScroll:true});Y.refocus()}if(!auto)Y.save()};
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const go=hold(async(name,data={},back)=>{close();if(!maySee(PAGE[name])){name=Y.me().home;data={};if(!name){Y.toYard();return Y.yardHome()}}
  const old=PAGE[cur]?.scene,from=app.dataset.view;
@@ -59,10 +59,11 @@ const go=hold(async(name,data={},back)=>{close();if(!maySee(PAGE[name])){name=Y.
  if(PAGE[name].sub&&!data.back&&!back)data.back=from==='post'&&cur&&cur!==name?[cur,D]:from==='home'?['home']:null;
  cur=name;D=data;$('#dock').innerHTML='';const ns=PAGE[name].scene;if(from!=='post'){stage();draw();await PAGE[name].before?.(D);await Y.visit('post',{z:1,...(ns==='yard'?{s:T.s,c:1}:{})})}
  else{app.classList.add('swapping');if(old!==ns)scene.classList.add('dim');if(!still)await wait(170);await PAGE[name].before?.(D);draw();scrollTo(0,0);if(ns!=='yard')await Promise.race([Promise.all([...scene.querySelectorAll('img')].map(i=>i.decode().catch(()=>{}))),wait(1200)]);scene.classList.remove('dim');app.classList.remove('swapping');Y.refocus()}
- $('#back').hidden=isHome();$('#me').hidden=!isHome();PAGE[name].enter?.(D);});
+ $('#back').hidden=isHome();Y.meOn(isHome());PAGE[name].enter?.(D);});
 const refresh=auto=>{const y=scrollY;draw(false,auto===true);scrollTo(0,y)};
 const toHome=()=>Y.me().home?go(Y.me().home):(Y.toYard(),Y.yardHome());
-ACT.up=()=>{const p=PAGE[cur],r=p.up?.(D);if(D.back)return D.back[0]==='home'?(Y.toYard(),Y.yardHome()):go(D.back[0],D.back[1],true);if(r&&!viewer())return go(r[0],r[1],true);
+// 去处是打开时记的，路线会中途换账号：地磅首页只有能办地磅的人才退得回去
+ACT.up=()=>{const p=PAGE[cur],r=p.up?.(D);if(D.back&&(D.back[0]!=='home'||Y.is('scale')))return D.back[0]==='home'?(Y.toYard(),Y.yardHome()):go(D.back[0],D.back[1],true);if(r&&!viewer())return go(r[0],r[1],true);
  const h=HOME[p.role];return h&&h!==cur&&mayDo(p)?go(h):toHome()};
 ACT.ent=i=>Y.toEnt(+i);ACT.open=n=>go(n);
 ACT.sample=()=>{D.photo=PAGE[cur].photo(D);refresh()};
